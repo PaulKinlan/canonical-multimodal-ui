@@ -1,0 +1,319 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  ACTION_DEFINITIONS,
+  ACTION_NAMES,
+  canonicalJson,
+  coerceFormData,
+  createInitialState,
+  deriveJsonSchema,
+  deriveWebMcpTools,
+  executeAction,
+  hashState,
+  reduceState,
+  validateActionArgs,
+} from "../public/lib/canonical-schema.js";
+import worker from "../src/worker.ts";
+
+describe("ACTION_DEFINITIONS single-source schema", () => {
+  it("defines the four required actions with rich field metadata", () => {
+    assert.deepEqual(ACTION_NAMES, [
+      "add_item",
+      "update_priority",
+      "assign_owner",
+      "archive_completed",
+    ]);
+
+    for (const name of ACTION_NAMES) {
+      const def = ACTION_DEFINITIONS[name];
+      assert.equal(def.name, name);
+      assert.ok(def.label.length > 0);
+      assert.ok(def.description.length > 0);
+      assert.ok(Array.isArray(def.fields) && def.fields.length > 0);
+      for (const field of def.fields) {
+        assert.ok(field.name);
+        assert.ok(field.label);
+        assert.ok(field.type === "string" || field.type === "boolean");
+        assert.equal(typeof field.required, "boolean");
+        assert.ok(field.description.length > 0);
+      }
+    }
+  });
+
+  it("deriveWebMcpTools() emits valid JSON Schema objects for all 4 actions", () => {
+    const tools = deriveWebMcpTools();
+    const rootSchema = deriveJsonSchema();
+
+    assert.equal(tools.length, 4);
+    assert.equal(rootSchema.$schema, "https://json-schema.org/draft/2020-12/schema");
+    assert.ok(rootSchema.$defs && typeof rootSchema.$defs === "object");
+
+    for (const tool of tools) {
+      assert.ok(ACTION_NAMES.includes(tool.name));
+      assert.ok(typeof tool.description === "string" && tool.description.length > 0);
+      assert.equal(tool.inputSchema.type, "object");
+      assert.equal(tool.inputSchema.additionalProperties, false);
+      assert.ok(tool.inputSchema.properties && typeof tool.inputSchema.properties === "object");
+      assert.ok(Array.isArray(tool.inputSchema.required));
+
+      const def = ACTION_DEFINITIONS[tool.name];
+      for (const field of def.fields) {
+        const prop = tool.inputSchema.properties[field.name];
+        assert.ok(prop, `Missing property ${field.name} on ${tool.name}`);
+        assert.equal(prop.type, field.type);
+        assert.equal(prop.description, field.description);
+        if (field.required) {
+          assert.ok(tool.inputSchema.required.includes(field.name));
+        } else {
+          assert.ok(!tool.inputSchema.required.includes(field.name));
+        }
+        if (field.enum) {
+          assert.deepEqual(prop.enum, [...field.enum]);
+        }
+        if (typeof field.minLength === "number" && field.minLength > 0) {
+          assert.equal(prop.minLength, field.minLength);
+        }
+      }
+
+      // Single-source check: $defs[tool.name] matches tool.inputSchema structurally
+      assert.deepEqual(rootSchema.$defs[tool.name], tool.inputSchema);
+      const standalone = deriveJsonSchema(tool.name);
+      assert.equal(standalone.$schema, "https://json-schema.org/draft/2020-12/schema");
+      assert.deepEqual(standalone.properties, tool.inputSchema.properties);
+    }
+  });
+});
+
+describe("DOM FormData vs WebMCP JSON state hash parity", () => {
+  it("produces byte-identical hashState across all 4 actions via FormData and raw JSON", () => {
+    const scenarios = [
+      {
+        action: "add_item",
+        formEntries: [
+          ["title", "  Audit CSP frame-ancestors  "],
+          ["priority", "high"],
+          ["owner", "alex"],
+        ],
+        jsonArgs: {
+          owner: "alex",
+          priority: "high",
+          title: "Audit CSP frame-ancestors",
+        },
+      },
+      {
+        action: "update_priority",
+        formEntries: [
+          ["id", "TASK-001"],
+          ["priority", "critical"],
+          ["status", ""], // optional select left at keep current
+        ],
+        jsonArgs: {
+          priority: "critical",
+          id: "TASK-001",
+        },
+      },
+      {
+        action: "assign_owner",
+        formEntries: [
+          ["id", "TASK-002"],
+          ["owner", "priya"],
+          ["note", ""],
+        ],
+        jsonArgs: {
+          id: "TASK-002",
+          owner: "priya",
+        },
+      },
+      {
+        action: "archive_completed",
+        formEntries: [
+          ["confirm", "on"],
+          ["reason", ""],
+        ],
+        jsonArgs: {
+          confirm: true,
+        },
+      },
+    ];
+
+    let domState = createInitialState();
+    let toolState = createInitialState();
+    assert.equal(hashState(domState), hashState(toolState));
+
+    for (const step of scenarios) {
+      const fd = new FormData();
+      for (const [k, v] of step.formEntries) {
+        fd.append(k, v);
+      }
+      const domArgs = coerceFormData(step.action, fd);
+      domState = reduceState(domState, step.action, domArgs);
+      toolState = reduceState(toolState, step.action, step.jsonArgs);
+
+      assert.equal(
+        hashState(domState),
+        hashState(toolState),
+        `Hash mismatch after ${step.action}`,
+      );
+      assert.equal(canonicalJson(domState), canonicalJson(toolState));
+    }
+
+    assert.equal(domState.appliedCount, 4);
+    assert.equal(domState.archivedCount, 1);
+    assert.equal(domState.items.length, 3);
+  });
+
+  it("never mutates input state in reduceState", () => {
+    const initial = createInitialState();
+    const initialHash = hashState(initial);
+
+    const next = reduceState(initial, "add_item", {
+      title: "Pure reducer check",
+      priority: "low",
+      owner: "sam",
+    });
+
+    assert.equal(hashState(initial), initialHash);
+    assert.equal(initial.items.length, 3);
+    assert.equal(next.items.length, 4);
+    assert.notEqual(hashState(next), initialHash);
+  });
+});
+
+describe("Symmetric validation and error parity", () => {
+  it("rejects invalid enums, missing required fields, and short strings identically", () => {
+    // Missing required fields in both FormData and JSON
+    const missingFd = new FormData();
+    missingFd.append("title", "");
+    missingFd.append("priority", "medium");
+    missingFd.append("owner", "");
+
+    const domMissing = validateActionArgs("add_item", coerceFormData("add_item", missingFd));
+    const jsonMissing = validateActionArgs("add_item", {
+      priority: "medium",
+    });
+
+    assert.equal(domMissing.valid, false);
+    assert.equal(jsonMissing.valid, false);
+    assert.deepEqual(
+      domMissing.errors.map((e) => `${e.field}:${e.code}`),
+      jsonMissing.errors.map((e) => `${e.field}:${e.code}`),
+    );
+    assert.deepEqual(
+      domMissing.errors.map((e) => `${e.field}:${e.code}`),
+      ["title:REQUIRED", "owner:REQUIRED"],
+    );
+
+    // Invalid enum and minLength violations
+    const badEnumFd = new FormData();
+    badEnumFd.append("title", "ab");
+    badEnumFd.append("priority", "urgent");
+    badEnumFd.append("owner", "x");
+
+    const domInvalid = validateActionArgs("add_item", coerceFormData("add_item", badEnumFd));
+    const jsonInvalid = validateActionArgs("add_item", {
+      title: "ab",
+      priority: "urgent",
+      owner: "x",
+    });
+
+    assert.equal(domInvalid.valid, false);
+    assert.equal(jsonInvalid.valid, false);
+    assert.deepEqual(domInvalid.errors, jsonInvalid.errors);
+    assert.deepEqual(
+      jsonInvalid.errors.map((e) => `${e.field}:${e.code}`),
+      ["title:MIN_LENGTH", "priority:INVALID_ENUM", "owner:MIN_LENGTH"],
+    );
+  });
+
+  it("rejects unchecked archive confirmation and unknown fields/tasks", () => {
+    const uncheckedFd = new FormData();
+    const domUnchecked = validateActionArgs("archive_completed", coerceFormData("archive_completed", uncheckedFd));
+    const jsonUnchecked = validateActionArgs("archive_completed", { confirm: false });
+
+    assert.equal(domUnchecked.valid, false);
+    assert.equal(jsonUnchecked.valid, false);
+    assert.deepEqual(domUnchecked.errors, jsonUnchecked.errors);
+    assert.equal(jsonUnchecked.errors[0].code, "MUST_BE_TRUE");
+
+    const extraField = validateActionArgs("add_item", {
+      title: "Valid task",
+      priority: "low",
+      owner: "alex",
+      extra: "unexpected",
+    });
+    assert.equal(extraField.valid, false);
+    assert.equal(extraField.errors[0].code, "INVALID_ARGS");
+
+    const missingTaskOutcome = executeAction(createInitialState(), "update_priority", {
+      id: "TASK-999",
+      priority: "high",
+    });
+    assert.equal(missingTaskOutcome.ok, false);
+    assert.match(missingTaskOutcome.error ?? "", /TASK-999/);
+  });
+});
+
+describe("Cloudflare Edge Worker endpoints", () => {
+  const mockEnv = /** @type {any} */ ({
+    ASSETS: {
+      async fetch() {
+        return new Response("<!doctype html><title>Canonical Multimodal UI</title>", {
+          status: 200,
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
+      },
+    },
+  });
+
+  it("serves GET / with CSP frame-ancestors header", async () => {
+    const res = await worker.fetch(new Request("https://example.workers.dev/"), mockEnv);
+    assert.equal(res.status, 200);
+    const csp = res.headers.get("Content-Security-Policy") ?? "";
+    assert.match(csp, /frame-ancestors 'self' https:\/\/aifoc\.us https:\/\/\*\.aifoc\.us/);
+  });
+
+  it("serves GET /api/schema with actions, jsonSchema, and webMcpTools", async () => {
+    const res = await worker.fetch(new Request("https://example.workers.dev/api/schema"), mockEnv);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.ok(body.actions.add_item);
+    assert.ok(body.jsonSchema.$defs.archive_completed);
+    assert.equal(body.webMcpTools.length, 4);
+  });
+
+  it("validates POST /api/validate-action symmetrically with 200 and 422", async () => {
+    const validRes = await worker.fetch(
+      new Request("https://example.workers.dev/api/validate-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add_item",
+          args: { title: "Edge check", priority: "high", owner: "alex" },
+        }),
+      }),
+      mockEnv,
+    );
+    assert.equal(validRes.status, 200);
+    const validBody = await validRes.json();
+    assert.equal(validBody.valid, true);
+    assert.equal(validBody.ok, true);
+    assert.match(validBody.nextStateHash, /^fnv1a64:[0-9a-f]{16}$/);
+
+    const invalidRes = await worker.fetch(
+      new Request("https://example.workers.dev/api/validate-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "add_item",
+          args: { title: "x", priority: "urgent", owner: "" },
+        }),
+      }),
+      mockEnv,
+    );
+    assert.equal(invalidRes.status, 422);
+    const invalidBody = await invalidRes.json();
+    assert.equal(invalidBody.valid, false);
+    assert.equal(invalidBody.errors.length, 3);
+  });
+});

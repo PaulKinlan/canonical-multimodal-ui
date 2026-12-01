@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Canonical Multimodal UI — Single-Source HTML Forms &amp; WebMCP Tools</title>
+    <meta
+      name="description"
+      content="Interactive prototype proving single-source action definitions project into semantic HTML forms and WebMCP JSON tools backed by one deterministic state reducer."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&display=swap"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#workspace">Skip to interactive workspace</a>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <nav class="breadcrumb" aria-label="Essay context">
+          <a href="https://aifoc.us/">aifoc.us</a>
+          <span aria-hidden="true">/</span>
+          <a href="https://aifoc.us/elements/">elements</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://aifoc.us/webmcp-is-the-new-web-intents/">webmcp-is-the-new-web-intents</a>
+        </nav>
+        <nav class="spec-links" aria-label="Source and specifications">
+          <a href="https://github.com/PaulKinlan/canonical-multimodal-ui" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+          <a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">
+            WebMCP Spec
+          </a>
+          <a
+            href="https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Invoker_commands"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Invoker Commands
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="page">
+      <section class="hero">
+        <p class="kicker">CANONICAL MULTIMODAL SCHEMA · EDGE PROTOTYPE</p>
+        <h1>One Action Schema, Two Native Interfaces</h1>
+        <p class="lede">
+          Every mutation on this page is declared once in <code>ACTION_DEFINITIONS</code>. From that single
+          definition, the runtime generates semantic HTML <code>&lt;form&gt;</code> controls with declarative WebMCP
+          attributes on the left and imperative <code>registerTool()</code> JSON schemas on the right, both executing
+          through the same pure reducer and FNV-1a state hash.
+        </p>
+      </section>
+
+      <section class="concept-grid" aria-label="Architecture overview">
+        <article class="concept-card">
+          <p class="concept-num">1. The Problem</p>
+          <h2>UI Forms and Tool APIs Drift</h2>
+          <p>
+            When human forms and agent tool definitions are maintained in separate files, field enums, length bounds,
+            defaults, and confirmation rules diverge immediately. An action succeeds through one interface and fails
+            or mutates different fields through the other.
+          </p>
+        </article>
+        <article class="concept-card">
+          <p class="concept-num">2. The Goal</p>
+          <h2>Single-Source Parity</h2>
+          <p>
+            Declare each capability once with typed field constraints, defaults, and safety annotations. Project that
+            single schema into both ARIA-labeled DOM forms and WebMCP JSON tools backed by one pure reducer.
+          </p>
+        </article>
+        <article class="concept-card">
+          <p class="concept-num">3. How It Works</p>
+          <h2>Shared Validation &amp; FNV-1a Hash</h2>
+          <p>
+            <code>coerceFormData()</code> normalizes DOM submissions into the same argument shape as WebMCP JSON calls.
+            Both paths call <code>validateActionArgs()</code> and <code>reduceState()</code>, proving byte-identical
+            transitions via 64-bit FNV-1a <code>hashState()</code>.
+          </p>
+        </article>
+      </section>
+
+      <section class="diagram-panel" aria-label="Single-source runtime flow diagram">
+        <div class="panel-header">
+          <h2>Runtime Boundary &amp; Parity Flow</h2>
+          <span class="badge-mono">public/lib/canonical-schema.js</span>
+        </div>
+        <svg
+          class="arch-svg"
+          viewBox="0 0 920 286"
+          role="img"
+          aria-labelledby="arch-svg-title arch-svg-desc"
+        >
+          <title id="arch-svg-title">Canonical Multimodal Schema Architecture</title>
+          <desc id="arch-svg-desc">
+            ACTION_DEFINITIONS branches symmetrically into Human HTML FormData controls on the left and WebMCP JSON
+            tools on the right, merging back into validateActionArgs, reduceState, and FNV-1a hashState.
+          </desc>
+          <defs>
+            <marker id="arrow-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 8 5 L 0 9 z" fill="#57534e" />
+            </marker>
+            <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 8 5 L 0 9 z" fill="#1d4ed8" />
+            </marker>
+            <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 8 5 L 0 9 z" fill="#0f766e" />
+            </marker>
+          </defs>
+
+          <!-- Top single source -->
+          <rect x="270" y="12" width="380" height="52" rx="6" fill="#ffffff" stroke="#161614" stroke-width="1.5" />
+          <text x="460" y="34" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="13" font-weight="600" fill="#161614">
+            ACTION_DEFINITIONS (Single Source)
+          </text>
+          <text x="460" y="52" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#57534e">
+            add_item · update_priority · assign_owner · archive_completed
+          </text>
+
+          <!-- Branch arrows -->
+          <path d="M 355 64 L 220 96" fill="none" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#arrow-blue)" />
+          <path d="M 565 64 L 700 96" fill="none" stroke="#0f766e" stroke-width="1.6" marker-end="url(#arrow-teal)" />
+
+          <!-- Left modality: Human DOM -->
+          <rect x="34" y="100" width="372" height="72" rx="6" fill="#faf8f4" stroke="#1d4ed8" stroke-width="1.5" />
+          <text x="220" y="122" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#1d4ed8">
+            Human Modality: Semantic HTML Forms
+          </text>
+          <text x="220" y="141" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#161614">
+            &lt;form toolname="..."&gt; + ARIA + :user-invalid + commandfor
+          </text>
+          <text x="220" y="159" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#57534e">
+            SubmitEvent → new FormData(form) → coerceFormData()
+          </text>
+
+          <!-- Right modality: WebMCP -->
+          <rect x="514" y="100" width="372" height="72" rx="6" fill="#faf8f4" stroke="#0f766e" stroke-width="1.5" />
+          <text x="700" y="122" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#0f766e">
+            Agent Modality: WebMCP JSON Tools
+          </text>
+          <text x="700" y="141" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#161614">
+            deriveJsonSchema() + deriveWebMcpTools() → registerTool()
+          </text>
+          <text x="700" y="159" text-anchor="middle" font-family="Inter, sans-serif" font-size="11" fill="#57534e">
+            Tool Invocation → structured JSON args → execute(args)
+          </text>
+
+          <!-- Merge arrows -->
+          <path d="M 220 172 L 355 204" fill="none" stroke="#57534e" stroke-width="1.6" marker-end="url(#arrow-ink)" />
+          <path d="M 700 172 L 565 204" fill="none" stroke="#57534e" stroke-width="1.6" marker-end="url(#arrow-ink)" />
+
+          <!-- Bottom shared reducer + parity -->
+          <rect x="190" y="208" width="540" height="66" rx="6" fill="#18181b" stroke="#161614" stroke-width="1.5" />
+          <text x="460" y="231" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12.5" font-weight="600" fill="#f4f4f5">
+            validateActionArgs() → reduceState(state, action, args) → hashState()
+          </text>
+          <text x="460" y="253" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="#86efac">
+            Parity Guarantee: hashState(domState) === hashState(toolState)
+          </text>
+        </svg>
+      </section>
+
+      <section class="try-strip" aria-label="Guided verification actions">
+        <div class="try-header">
+          <div>
+            <h2>3 Things To Try</h2>
+            <p class="muted">
+              Run these three steps in order to test DOM-to-WebMCP state convergence and symmetric schema rejection.
+            </p>
+          </div>
+          <div class="try-meta">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              id="sync-tool-to-dom-btn"
+              title="Align Tool Track state to match DOM Track state"
+            >
+              Sync Tracks
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              commandfor="reset-board-dialog"
+              command="show-modal"
+            >
+              Reset Board
+            </button>
+          </div>
+        </div>
+        <div class="try-buttons">
+          <button type="button" class="btn btn-try" id="try-human-submit">
+            <span class="try-step">1</span>
+            <span class="try-text">Submit Form as Human</span>
+          </button>
+          <button type="button" class="btn btn-try" id="try-webmcp-invoke">
+            <span class="try-step">2</span>
+            <span class="try-text">Invoke Same Action via JSON WebMCP</span>
+          </button>
+          <button type="button" class="btn btn-try btn-try-danger" id="try-validation-error">
+            <span class="try-step">3</span>
+            <span class="try-text">Trigger Schema Validation Error &amp; Watch Both Reject Identically</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="workspace" class="workspace" aria-label="Dual modality interactive workspace">
+        <!-- Left Pane: Human UI Forms + Live Task Board -->
+        <section class="pane pane-human" aria-labelledby="human-pane-heading">
+          <div class="pane-header">
+            <div>
+              <p class="pane-kicker pane-kicker-human">MODALITY A · HUMAN UI</p>
+              <h2 id="human-pane-heading">Declarative HTML Forms &amp; Board</h2>
+            </div>
+            <div class="pane-actions">
+              <button
+                type="button"
+                class="btn btn-ghost"
+                id="schema-popover-trigger"
+                commandfor="schema-popover"
+                command="toggle-popover"
+                aria-expanded="false"
+                aria-controls="schema-popover"
+              >
+                Action Schema Rules
+              </button>
+            </div>
+          </div>
+
+          <!-- Popover controlled declaratively via Invoker Command -->
+          <div id="schema-popover" popover class="schema-popover">
+            <div class="popover-header">
+              <h3>Active Action Schema Metadata</h3>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                commandfor="schema-popover"
+                command="hide-popover"
+              >
+                Close
+              </button>
+            </div>
+            <p id="popover-action-desc" class="muted"></p>
+            <dl class="popover-meta" id="popover-action-meta"></dl>
+          </div>
+
+          <div
+            class="action-tabs"
+            role="tablist"
+            aria-label="Select human form action"
+            id="human-action-tabs"
+          ></div>
+
+          <div class="invoker-hint" id="invoker-support-pill"></div>
+
+          <!-- Target element for custom Invoker Commands (--select-action, --target-task) -->
+          <div id="human-form-stage" class="form-stage" aria-live="polite"></div>
+
+          <div class="board-section">
+            <div class="board-header">
+              <h3>Live Task Board</h3>
+              <div class="board-counters">
+                <span class="stat-chip" id="active-task-count">0 active</span>
+                <span class="stat-chip" id="archived-task-count">0 archived</span>
+              </div>
+            </div>
+            <ul class="task-list" id="task-board-list" aria-live="polite"></ul>
+          </div>
+        </section>
+
+        <!-- Right Pane: Headless WebMCP Tool Console + State Parity Counter -->
+        <section class="pane pane-webmcp" aria-labelledby="webmcp-pane-heading">
+          <div class="pane-header">
+            <div>
+              <p class="pane-kicker pane-kicker-webmcp">MODALITY B · AGENT TOOL API</p>
+              <h2 id="webmcp-pane-heading">Headless WebMCP Tool Console</h2>
+            </div>
+            <span class="status-pill" id="webmcp-runtime-pill">Checking WebMCP…</span>
+          </div>
+
+          <div class="parity-card" id="parity-card" aria-live="polite">
+            <div class="parity-top">
+              <span class="parity-label">State Parity Counter</span>
+              <span class="parity-badge" id="parity-status-badge">INITIALIZED</span>
+            </div>
+            <div class="hash-grid">
+              <div class="hash-box">
+                <span class="hash-title">DOM State Hash</span>
+                <code class="hash-value" id="dom-state-hash">fnv1a64:0000000000000000</code>
+              </div>
+              <div class="hash-eq" id="hash-equality-symbol" aria-label="equals">===</div>
+              <div class="hash-box">
+                <span class="hash-title">Tool State Hash</span>
+                <code class="hash-value" id="tool-state-hash">fnv1a64:0000000000000000</code>
+              </div>
+            </div>
+            <div class="parity-stats">
+              <span>DOM mutations: <strong id="dom-action-count">0</strong></span>
+              <span>WebMCP calls: <strong id="tool-action-count">0</strong></span>
+              <span>Verified matches: <strong id="parity-match-count">0</strong></span>
+              <span>Rejection parity: <strong id="rejection-parity-status">n/a</strong></span>
+            </div>
+          </div>
+
+          <div class="webmcp-console">
+            <div class="console-row">
+              <div class="field-group">
+                <label for="webmcp-tool-select">Registered WebMCP Tool</label>
+                <select id="webmcp-tool-select"></select>
+              </div>
+              <div class="tool-annotations" id="webmcp-tool-annotations"></div>
+            </div>
+
+            <div class="field-group">
+              <div class="editor-label-row">
+                <label for="webmcp-args-editor">Tool Input Arguments (JSON)</label>
+                <div class="editor-quick-btns">
+                  <button type="button" class="btn btn-ghost btn-sm" id="load-tool-example-btn">
+                    Load Example
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="copy-form-to-json-btn">
+                    Copy from Active Form
+                  </button>
+                </div>
+              </div>
+              <textarea
+                id="webmcp-args-editor"
+                class="json-editor"
+                rows="6"
+                spellcheck="false"
+                aria-describedby="webmcp-editor-hint"
+              ></textarea>
+              <span id="webmcp-editor-hint" class="field-hint">
+                Validated against the identical <code>validateActionArgs()</code> contract used by HTML forms.
+              </span>
+            </div>
+
+            <div id="webmcp-error-box" class="error-summary" role="alert" hidden></div>
+
+            <div class="console-actions">
+              <button type="button" class="btn btn-primary btn-webmcp" id="webmcp-execute-btn">
+                Execute via WebMCP
+              </button>
+              <button type="button" class="btn btn-secondary" id="edge-validate-btn">
+                Verify via Edge POST /api/validate-action
+              </button>
+            </div>
+          </div>
+
+          <div class="trace-section">
+            <div class="trace-header">
+              <h3>Action Trace Feed</h3>
+              <span class="muted" id="trace-count">0 events</span>
+            </div>
+            <ol class="trace-feed" id="trace-feed" aria-live="polite"></ol>
+          </div>
+        </section>
+      </section>
+
+      <!-- Dark Code & HTTP Wire Inspector -->
+      <section class="inspector-section" aria-labelledby="inspector-heading">
+        <div class="inspector-title-row">
+          <h2 id="inspector-heading">Code, Schema &amp; HTTP Wire Inspector</h2>
+          <span class="badge-mono">Zero-duplication single source</span>
+        </div>
+
+        <details class="wire-details" name="wire" open>
+          <summary>Derived WebMCP Tools &amp; Draft 2020-12 JSON Schema (GET /api/schema)</summary>
+          <pre class="code-view" id="wire-schema-view"></pre>
+        </details>
+
+        <details class="wire-details" name="wire">
+          <summary>Generated Declarative &lt;form&gt; Markup &amp; Dual-Track State Snapshot</summary>
+          <pre class="code-view" id="wire-dom-snapshot-view"></pre>
+        </details>
+
+        <details class="wire-details" name="wire">
+          <summary>Edge Worker HTTP Wire Log (GET /api/schema &amp; POST /api/validate-action)</summary>
+          <pre class="code-view" id="wire-http-log-view"></pre>
+        </details>
+      </section>
+    </main>
+
+    <!-- Native modal dialog controlled by Invoker Commands -->
+    <dialog id="reset-board-dialog" class="modal-dialog" aria-labelledby="reset-dialog-title">
+      <h3 id="reset-dialog-title">Reset Both State Tracks?</h3>
+      <p>
+        Restores both the Human DOM Track and the Headless WebMCP Track to <code>createInitialState()</code> so both
+        hashes return to the baseline seed state.
+      </p>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-secondary" commandfor="reset-board-dialog" command="close">
+          Cancel
+        </button>
+        <button type="button" class="btn btn-primary" id="confirm-reset-btn">
+          Reset State Tracks
+        </button>
+      </div>
+    </dialog>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
