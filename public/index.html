@@ -58,6 +58,23 @@
         </p>
       </section>
 
+      <section class="why-callout" aria-label="Why this lab exists and what it is useful for">
+        <div class="why-callout-grid">
+          <div class="why-callout-item">
+            <span class="why-label">Why this exists</span>
+            <p>Maintaining separate HTML forms for people and bespoke JSON tool schemas for automated callers causes validation rules, state updates, and drift bugs to diverge over time.</p>
+          </div>
+          <div class="why-callout-item">
+            <span class="why-label">What it is good for</span>
+            <p>Demonstrating one canonical <code>ACTION_DEFINITIONS</code> registry that simultaneously generates ARIA-accessible HTML forms and WebMCP JSON tool schemas backed by one deterministic FNV-1a hashed state reducer.</p>
+          </div>
+          <div class="why-callout-item">
+            <span class="why-label">What to try first</span>
+            <p>Submit an action using the left <strong>Declarative HTML Forms &amp; Board</strong> form (or click <strong>Submit Form as Human</strong>) and run the matching JSON action in <strong>Headless WebMCP Tool Console</strong> (<strong>Execute via WebMCP</strong> or <strong>Invoke Same Action via JSON WebMCP</strong>) to confirm both paths produce the identical state hash.</p>
+          </div>
+        </div>
+      </section>
+
       <section class="concept-grid" aria-label="Architecture overview">
         <article class="concept-card">
           <p class="concept-num">1. The Problem</p>
