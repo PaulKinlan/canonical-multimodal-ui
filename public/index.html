@@ -74,6 +74,236 @@
           </div>
         </div>
       </section>
+      <nav class="lab-jump-bar" aria-label="Quick section navigation">
+        <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; Code &amp; Page Setup</a>
+        <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Skip to Live Interactive Demo</a>
+      </nav>
+      <section id="developer-code" class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
+        <div class="blueprint-header">
+          <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
+          <h2>What You Actually Write With This Pattern</h2>
+          <p class="blueprint-intro">Define each state transition once in <code>ACTION_DEFINITIONS</code> (<code>public/lib/canonical-schema.js</code>) and project semantic HTML forms, Draft 2020-12 JSON Schema, WebMCP tool descriptors, and edge validation from the same frozen declaration.</p>
+          <div class="blueprint-files" aria-label="Real implementation source files">
+            <span class="blueprint-files-label">Real source files:</span>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/lib/canonical-schema.js" target="_blank" rel="noopener noreferrer">public/lib/canonical-schema.js</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
+          </div>
+        </div>
+        <div class="blueprint-compare">
+          <div class="blueprint-col">
+            <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
+            <pre class="code-view blueprint-code" tabindex="0"><code>// Separate form markup, human validator, and duplicate tool schema drift over time
+function TaskForm() {
+  return createEl("form", { onSubmit: validateHumanForm }, [titleInput, prioritySelect]);
+}
+
+const modelToolSchema = {
+  name: "add_item",
+  parameters: {
+    type: "object",
+    properties: { title: { type: "string" }, priority: { type: "string" } },
+    required: ["title", "priority"], // Must be edited manually when form fields change
+  },
+  execute: (args) =&gt; legacyRestCall(args), // Parallel validator and state mutator
+};</code></pre>
+          </div>
+          <div class="blueprint-col">
+            <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
+            <pre class="code-view blueprint-code" tabindex="0"><code>// public/lib/canonical-schema.js — single source for DOM forms, WebMCP tools, and Worker API
+export const ACTION_DEFINITIONS = Object.freeze({
+  add_item: Object.freeze({
+    name: "add_item",
+    toolautosubmit: true,
+    annotations: Object.freeze({ readOnlyHint: false, destructiveHint: false }),
+    fields: Object.freeze([
+      Object.freeze({ name: "title", label: "Task Title", type: "string", required: true, minLength: 3 }),
+      Object.freeze({ name: "priority", label: "Priority", type: "string", enum: ["low", "medium", "high", "critical"] }),
+      Object.freeze({ name: "owner", label: "Owner Handle", type: "string", required: true, default: "unassigned" }),
+    ]),
+  }),
+});
+// Browser builds &lt;form toolname="add_item"&gt; + registers navigator.modelContext tools from this map</code></pre>
+          </div>
+        </div>
+        <details class="blueprint-details blueprint-setup" open>
+          <summary>Complete Page Setup: Real Definition, HTML Markup &amp; Wiring</summary>
+          <p class="blueprint-setup-note">End-to-end page configuration: declarative HTML mount containers and Invoker Command triggers in <code>public/index.html</code>, complete verbatim <code>add_item</code> and <code>update_priority</code> entries from <code>public/lib/canonical-schema.js</code>, and runtime projection in <code>public/app.js</code> and <code>src/worker.ts</code>.</p>
+          <pre class="code-view blueprint-code" tabindex="0"><code>&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
+&lt;button type="button" class="btn btn-secondary" commandfor="reset-board-dialog" command="show-modal"&gt;
+  Reset Board
+&lt;/button&gt;
+&lt;button type="button" id="schema-popover-trigger" commandfor="schema-popover" command="toggle-popover"&gt;
+  Action Schema Rules
+&lt;/button&gt;
+&lt;div id="schema-popover" popover class="schema-popover"&gt;...&lt;/div&gt;
+&lt;div class="action-tabs" role="tablist" id="human-action-tabs"&gt;&lt;/div&gt;
+&lt;div id="human-form-stage" class="form-stage" aria-live="polite"&gt;&lt;/div&gt;
+&lt;select id="webmcp-tool-select"&gt;&lt;/select&gt;
+&lt;textarea id="webmcp-args-editor"&gt;&lt;/textarea&gt;
+&lt;dialog id="reset-board-dialog" class="modal-dialog"&gt;...&lt;/dialog&gt;
+&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
+
+// 2. Complete ACTION_DEFINITIONS Entry (verbatim from public/lib/canonical-schema.js)
+export const ACTION_DEFINITIONS = Object.freeze({
+  add_item: Object.freeze({
+    name: "add_item",
+    label: "Add Task Item",
+    submitLabel: "Add Item",
+    description: "Create a new task item in the board state with title, priority, and owner.",
+    toolautosubmit: true,
+    annotations: Object.freeze({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    }),
+    exampleArgs: Object.freeze({
+      title: "Audit WebMCP form parity",
+      priority: "high",
+      owner: "alex",
+    }),
+    fields: Object.freeze([
+      Object.freeze({
+        name: "title",
+        label: "Task Title",
+        type: "string",
+        required: true,
+        minLength: 3,
+        maxLength: 120,
+        default: "",
+        placeholder: "e.g. Audit WebMCP form parity",
+        description: "Summary of the work item (minimum 3 characters).",
+      }),
+      Object.freeze({
+        name: "priority",
+        label: "Priority",
+        type: "string",
+        required: true,
+        enum: Object.freeze(["low", "medium", "high", "critical"]),
+        default: "medium",
+        description: "Triage severity level: low, medium, high, or critical.",
+      }),
+      Object.freeze({
+        name: "owner",
+        label: "Owner Handle",
+        type: "string",
+        required: true,
+        minLength: 2,
+        maxLength: 32,
+        default: "unassigned",
+        placeholder: "e.g. alex",
+        description: "Assignee handle (minimum 2 characters, e.g. alex, sam, unassigned).",
+      }),
+    ]),
+  }),
+
+  update_priority: Object.freeze({
+    name: "update_priority",
+    label: "Update Priority",
+    submitLabel: "Update Priority",
+    description: "Update the priority level and optional workflow status of an existing task by ID.",
+    toolautosubmit: true,
+    annotations: Object.freeze({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    }),
+    exampleArgs: Object.freeze({
+      id: "TASK-001",
+      priority: "critical",
+      status: "in_progress",
+    }),
+    fields: Object.freeze([
+      Object.freeze({
+        name: "id",
+        label: "Task ID",
+        type: "string",
+        required: true,
+        minLength: 4,
+        maxLength: 16,
+        pattern: "^TASK-\\d{3,}$",
+        default: "TASK-001",
+        placeholder: "TASK-001",
+        description: "Target task identifier matching TASK-NNN (e.g. TASK-001).",
+      }),
+      Object.freeze({
+        name: "priority",
+        label: "New Priority",
+        type: "string",
+        required: true,
+        enum: Object.freeze(["low", "medium", "high", "critical"]),
+        default: "high",
+        description: "Updated priority level: low, medium, high, or critical.",
+      }),
+      Object.freeze({
+        name: "status",
+        label: "Workflow Status",
+        type: "string",
+        required: false,
+        enum: Object.freeze(["open", "in_progress", "done"]),
+        default: "",
+        description: "Optional workflow status transition (open, in_progress, or done).",
+      }),
+    ]),
+  }),
+});
+
+// 3. Page Bootstrap &amp; Edge Wiring (public/app.js + src/worker.ts)
+import {
+  ACTION_DEFINITIONS, coerceFormData, createInitialState,
+  deriveJsonSchema, deriveWebMcpTools, executeAction, hashState, validateActionArgs,
+} from "/lib/canonical-schema.js";
+
+// Project &lt;form toolname="..."&gt; controls into #human-form-stage
+const form = createEl("form", {
+  id: `human-form-${action.name}`, method: "post", action: "/api/validate-action",
+  toolname: action.name, tooldescription: action.description, toolautosubmit: action.toolautosubmit,
+});
+// Derive Draft 2020-12 JSON Schema &amp; register WebMCP tools on navigator.modelContext
+const jsonSchema = deriveJsonSchema();
+for (const toolMeta of deriveWebMcpTools()) {
+  const toolDescriptor = { ...toolMeta, execute: (args) =&gt; handleWebMcpExecution(toolMeta.name, args) };
+  polyfillContext.registerTool(toolDescriptor, { signal: appState.toolAbortController.signal });
+  nativeContext?.registerTool?.(toolDescriptor, { signal: appState.toolAbortController.signal });
+}
+// Shared reducer + FNV-1a parity hash across DOM FormData, WebMCP JSON, and Worker API
+const domOutcome = executeAction(appState.domState, actionName, coerceFormData(actionName, new FormData(form)));
+const toolOutcome = executeAction(appState.toolState, toolName, rawArgs);
+const parityOk = hashState(domOutcome.state) === hashState(toolOutcome.state);
+// src/worker.ts: POST /api/validate-action returns { ok, valid, errors, nextStateHash: outcome.hash }</code></pre>
+        </details>
+        <details class="blueprint-details">
+          <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// public/app.js + src/worker.ts — shared reducer, FNV-1a parity hash, and WebMCP fallback
+for (const field of action.fields) {
+  input.setAttribute("aria-describedby", hintId);
+  input.setAttribute("toolparamdescription", field.description);
+}
+for (const toolMeta of deriveWebMcpTools()) {
+  const tool = { ...toolMeta, execute: (args) =&gt; handleWebMcpExecution(toolMeta.name, args) };
+  nativeContext?.registerTool?.(tool, { signal: appState.toolAbortController.signal });
+}
+// Human FormData and JSON tool payloads pass through coerceFormData() -&gt; executeAction()
+const outcome = executeAction(state, actionName, coerceFormData(actionName, formData));
+// hashState(outcome.state) returns fnv1a64:&lt;16-hex&gt; parity across client &amp; POST /api/validate-action</code></pre>
+        </details>
+        <div class="blueprint-shifts">
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">What disappears</span>
+            <p>Hand-written parallel validation logic, duplicate JSON Schema definitions for automated tool callers, and out-of-sync client and server input constraints.</p>
+          </div>
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">What becomes explicit</span>
+            <p>Declarative HTML tool attributes (<code>toolname</code>, <code>tooldescription</code>, <code>toolparamdescription</code>, <code>toolautosubmit</code>), tool annotations, and identical FNV-1a state hashes across DOM and JSON tracks.</p>
+          </div>
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">Platform gaps remaining</span>
+            <p>Native <code>navigator.modelContext.registerTool()</code> and Invoker Commands (<code>commandfor</code>/<code>command</code>) remain behind preview flags or partial support, requiring a feature-detected <code>CommandEvent</code> and registry fallback in <code>public/app.js</code>.</p>
+          </div>
+        </div>
+      </section>
+      <div id="live-demo" class="live-demo-anchor" tabindex="-1"></div>
 
       <section class="concept-grid" aria-label="Architecture overview">
         <article class="concept-card">
@@ -378,232 +608,6 @@
             <ol class="trace-feed" id="trace-feed" aria-live="polite"></ol>
           </div>
         </section>
-      </section>
-
-      <section class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
-        <div class="blueprint-header">
-          <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
-          <h2>What You Actually Write With This Pattern</h2>
-          <p class="blueprint-intro">Define each state transition once in <code>ACTION_DEFINITIONS</code> (<code>public/lib/canonical-schema.js</code>) and project semantic HTML forms, Draft 2020-12 JSON Schema, WebMCP tool descriptors, and edge validation from the same frozen declaration.</p>
-          <div class="blueprint-files" aria-label="Real implementation source files">
-            <span class="blueprint-files-label">Real source files:</span>
-            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
-            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/lib/canonical-schema.js" target="_blank" rel="noopener noreferrer">public/lib/canonical-schema.js</a>
-            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
-            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
-          </div>
-        </div>
-        <div class="blueprint-compare">
-          <div class="blueprint-col">
-            <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
-            <pre class="code-view blueprint-code" tabindex="0"><code>// Separate form markup, human validator, and duplicate tool schema drift over time
-function TaskForm() {
-  return createEl("form", { onSubmit: validateHumanForm }, [titleInput, prioritySelect]);
-}
-
-const modelToolSchema = {
-  name: "add_item",
-  parameters: {
-    type: "object",
-    properties: { title: { type: "string" }, priority: { type: "string" } },
-    required: ["title", "priority"], // Must be edited manually when form fields change
-  },
-  execute: (args) =&gt; legacyRestCall(args), // Parallel validator and state mutator
-};</code></pre>
-          </div>
-          <div class="blueprint-col">
-            <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
-            <pre class="code-view blueprint-code" tabindex="0"><code>// public/lib/canonical-schema.js — single source for DOM forms, WebMCP tools, and Worker API
-export const ACTION_DEFINITIONS = Object.freeze({
-  add_item: Object.freeze({
-    name: "add_item",
-    toolautosubmit: true,
-    annotations: Object.freeze({ readOnlyHint: false, destructiveHint: false }),
-    fields: Object.freeze([
-      Object.freeze({ name: "title", label: "Task Title", type: "string", required: true, minLength: 3 }),
-      Object.freeze({ name: "priority", label: "Priority", type: "string", enum: ["low", "medium", "high", "critical"] }),
-      Object.freeze({ name: "owner", label: "Owner Handle", type: "string", required: true, default: "unassigned" }),
-    ]),
-  }),
-});
-// Browser builds &lt;form toolname="add_item"&gt; + registers navigator.modelContext tools from this map</code></pre>
-          </div>
-        </div>
-        <details class="blueprint-details blueprint-setup" open>
-          <summary>Complete Page Setup: Real Definition, HTML Markup &amp; Wiring</summary>
-          <p class="blueprint-setup-note">End-to-end page configuration: declarative HTML mount containers and Invoker Command triggers in <code>public/index.html</code>, complete verbatim <code>add_item</code> and <code>update_priority</code> entries from <code>public/lib/canonical-schema.js</code>, and runtime projection in <code>public/app.js</code> and <code>src/worker.ts</code>.</p>
-          <pre class="code-view blueprint-code" tabindex="0"><code>&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
-&lt;button type="button" class="btn btn-secondary" commandfor="reset-board-dialog" command="show-modal"&gt;
-  Reset Board
-&lt;/button&gt;
-&lt;button type="button" id="schema-popover-trigger" commandfor="schema-popover" command="toggle-popover"&gt;
-  Action Schema Rules
-&lt;/button&gt;
-&lt;div id="schema-popover" popover class="schema-popover"&gt;...&lt;/div&gt;
-&lt;div class="action-tabs" role="tablist" id="human-action-tabs"&gt;&lt;/div&gt;
-&lt;div id="human-form-stage" class="form-stage" aria-live="polite"&gt;&lt;/div&gt;
-&lt;select id="webmcp-tool-select"&gt;&lt;/select&gt;
-&lt;textarea id="webmcp-args-editor"&gt;&lt;/textarea&gt;
-&lt;dialog id="reset-board-dialog" class="modal-dialog"&gt;...&lt;/dialog&gt;
-&lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
-
-// 2. Complete ACTION_DEFINITIONS Entry (verbatim from public/lib/canonical-schema.js)
-export const ACTION_DEFINITIONS = Object.freeze({
-  add_item: Object.freeze({
-    name: "add_item",
-    label: "Add Task Item",
-    submitLabel: "Add Item",
-    description: "Create a new task item in the board state with title, priority, and owner.",
-    toolautosubmit: true,
-    annotations: Object.freeze({
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: false,
-    }),
-    exampleArgs: Object.freeze({
-      title: "Audit WebMCP form parity",
-      priority: "high",
-      owner: "alex",
-    }),
-    fields: Object.freeze([
-      Object.freeze({
-        name: "title",
-        label: "Task Title",
-        type: "string",
-        required: true,
-        minLength: 3,
-        maxLength: 120,
-        default: "",
-        placeholder: "e.g. Audit WebMCP form parity",
-        description: "Summary of the work item (minimum 3 characters).",
-      }),
-      Object.freeze({
-        name: "priority",
-        label: "Priority",
-        type: "string",
-        required: true,
-        enum: Object.freeze(["low", "medium", "high", "critical"]),
-        default: "medium",
-        description: "Triage severity level: low, medium, high, or critical.",
-      }),
-      Object.freeze({
-        name: "owner",
-        label: "Owner Handle",
-        type: "string",
-        required: true,
-        minLength: 2,
-        maxLength: 32,
-        default: "unassigned",
-        placeholder: "e.g. alex",
-        description: "Assignee handle (minimum 2 characters, e.g. alex, sam, unassigned).",
-      }),
-    ]),
-  }),
-
-  update_priority: Object.freeze({
-    name: "update_priority",
-    label: "Update Priority",
-    submitLabel: "Update Priority",
-    description: "Update the priority level and optional workflow status of an existing task by ID.",
-    toolautosubmit: true,
-    annotations: Object.freeze({
-      readOnlyHint: false,
-      destructiveHint: false,
-      idempotentHint: true,
-    }),
-    exampleArgs: Object.freeze({
-      id: "TASK-001",
-      priority: "critical",
-      status: "in_progress",
-    }),
-    fields: Object.freeze([
-      Object.freeze({
-        name: "id",
-        label: "Task ID",
-        type: "string",
-        required: true,
-        minLength: 4,
-        maxLength: 16,
-        pattern: "^TASK-\\d{3,}$",
-        default: "TASK-001",
-        placeholder: "TASK-001",
-        description: "Target task identifier matching TASK-NNN (e.g. TASK-001).",
-      }),
-      Object.freeze({
-        name: "priority",
-        label: "New Priority",
-        type: "string",
-        required: true,
-        enum: Object.freeze(["low", "medium", "high", "critical"]),
-        default: "high",
-        description: "Updated priority level: low, medium, high, or critical.",
-      }),
-      Object.freeze({
-        name: "status",
-        label: "Workflow Status",
-        type: "string",
-        required: false,
-        enum: Object.freeze(["open", "in_progress", "done"]),
-        default: "",
-        description: "Optional workflow status transition (open, in_progress, or done).",
-      }),
-    ]),
-  }),
-});
-
-// 3. Page Bootstrap &amp; Edge Wiring (public/app.js + src/worker.ts)
-import {
-  ACTION_DEFINITIONS, coerceFormData, createInitialState,
-  deriveJsonSchema, deriveWebMcpTools, executeAction, hashState, validateActionArgs,
-} from "/lib/canonical-schema.js";
-
-// Project &lt;form toolname="..."&gt; controls into #human-form-stage
-const form = createEl("form", {
-  id: `human-form-${action.name}`, method: "post", action: "/api/validate-action",
-  toolname: action.name, tooldescription: action.description, toolautosubmit: action.toolautosubmit,
-});
-// Derive Draft 2020-12 JSON Schema &amp; register WebMCP tools on navigator.modelContext
-const jsonSchema = deriveJsonSchema();
-for (const toolMeta of deriveWebMcpTools()) {
-  const toolDescriptor = { ...toolMeta, execute: (args) =&gt; handleWebMcpExecution(toolMeta.name, args) };
-  polyfillContext.registerTool(toolDescriptor, { signal: appState.toolAbortController.signal });
-  nativeContext?.registerTool?.(toolDescriptor, { signal: appState.toolAbortController.signal });
-}
-// Shared reducer + FNV-1a parity hash across DOM FormData, WebMCP JSON, and Worker API
-const domOutcome = executeAction(appState.domState, actionName, coerceFormData(actionName, new FormData(form)));
-const toolOutcome = executeAction(appState.toolState, toolName, rawArgs);
-const parityOk = hashState(domOutcome.state) === hashState(toolOutcome.state);
-// src/worker.ts: POST /api/validate-action returns { ok, valid, errors, nextStateHash: outcome.hash }</code></pre>
-        </details>
-        <details class="blueprint-details" open>
-          <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
-          <pre class="code-view blueprint-code" tabindex="0"><code>// public/app.js + src/worker.ts — shared reducer, FNV-1a parity hash, and WebMCP fallback
-for (const field of action.fields) {
-  input.setAttribute("aria-describedby", hintId);
-  input.setAttribute("toolparamdescription", field.description);
-}
-for (const toolMeta of deriveWebMcpTools()) {
-  const tool = { ...toolMeta, execute: (args) =&gt; handleWebMcpExecution(toolMeta.name, args) };
-  nativeContext?.registerTool?.(tool, { signal: appState.toolAbortController.signal });
-}
-// Human FormData and JSON tool payloads pass through coerceFormData() -&gt; executeAction()
-const outcome = executeAction(state, actionName, coerceFormData(actionName, formData));
-// hashState(outcome.state) returns fnv1a64:&lt;16-hex&gt; parity across client &amp; POST /api/validate-action</code></pre>
-        </details>
-        <div class="blueprint-shifts">
-          <div class="blueprint-shift-card">
-            <span class="blueprint-shift-label">What disappears</span>
-            <p>Hand-written parallel validation logic, duplicate JSON Schema definitions for automated tool callers, and out-of-sync client and server input constraints.</p>
-          </div>
-          <div class="blueprint-shift-card">
-            <span class="blueprint-shift-label">What becomes explicit</span>
-            <p>Declarative HTML tool attributes (<code>toolname</code>, <code>tooldescription</code>, <code>toolparamdescription</code>, <code>toolautosubmit</code>), tool annotations, and identical FNV-1a state hashes across DOM and JSON tracks.</p>
-          </div>
-          <div class="blueprint-shift-card">
-            <span class="blueprint-shift-label">Platform gaps remaining</span>
-            <p>Native <code>navigator.modelContext.registerTool()</code> and Invoker Commands (<code>commandfor</code>/<code>command</code>) remain behind preview flags or partial support, requiring a feature-detected <code>CommandEvent</code> and registry fallback in <code>public/app.js</code>.</p>
-          </div>
-        </div>
       </section>
 
       <!-- Dark Code & HTTP Wire Inspector -->
