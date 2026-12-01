@@ -380,6 +380,79 @@
         </section>
       </section>
 
+      <section class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
+        <div class="blueprint-header">
+          <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
+          <h2>What You Actually Write With This Pattern</h2>
+          <p class="blueprint-intro">Define each state transition once in <code>ACTION_DEFINITIONS</code> (<code>public/lib/canonical-schema.js</code>) and project semantic HTML forms, Draft 2020-12 JSON Schema, WebMCP tool descriptors, and edge validation from the same frozen declaration.</p>
+        </div>
+        <div class="blueprint-compare">
+          <div class="blueprint-col">
+            <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
+            <pre class="code-view blueprint-code" tabindex="0"><code>// Separate form markup, human validator, and duplicate tool schema drift over time
+function TaskForm() {
+  return createEl("form", { onSubmit: validateHumanForm }, [titleInput, prioritySelect]);
+}
+
+const modelToolSchema = {
+  name: "add_item",
+  parameters: {
+    type: "object",
+    properties: { title: { type: "string" }, priority: { type: "string" } },
+    required: ["title", "priority"], // Must be edited manually when form fields change
+  },
+  execute: (args) =&gt; legacyRestCall(args), // Parallel validator and state mutator
+};</code></pre>
+          </div>
+          <div class="blueprint-col">
+            <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
+            <pre class="code-view blueprint-code" tabindex="0"><code>// public/lib/canonical-schema.js — single source for DOM forms, WebMCP tools, and Worker API
+export const ACTION_DEFINITIONS = Object.freeze({
+  add_item: Object.freeze({
+    name: "add_item",
+    toolautosubmit: true,
+    annotations: Object.freeze({ readOnlyHint: false, destructiveHint: false }),
+    fields: Object.freeze([
+      Object.freeze({ name: "title", label: "Task Title", type: "string", required: true, minLength: 3 }),
+      Object.freeze({ name: "priority", label: "Priority", type: "string", enum: ["low", "medium", "high", "critical"] }),
+      Object.freeze({ name: "owner", label: "Owner Handle", type: "string", required: true, default: "unassigned" }),
+    ]),
+  }),
+});
+// Browser builds &lt;form toolname="add_item"&gt; + registers navigator.modelContext tools from this map</code></pre>
+          </div>
+        </div>
+        <details class="blueprint-details" open>
+          <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
+          <pre class="code-view blueprint-code" tabindex="0"><code>// public/app.js + src/worker.ts — shared reducer, FNV-1a parity hash, and WebMCP fallback
+for (const field of action.fields) {
+  input.setAttribute("aria-describedby", hintId);
+  input.setAttribute("toolparamdescription", field.description);
+}
+for (const toolMeta of deriveWebMcpTools()) {
+  const tool = { ...toolMeta, execute: (args) =&gt; handleWebMcpExecution(toolMeta.name, args) };
+  nativeContext?.registerTool?.(tool, { signal: appState.toolAbortController.signal });
+}
+// Human FormData and JSON tool payloads pass through coerceFormData() -&gt; executeAction()
+const outcome = executeAction(state, actionName, coerceFormData(actionName, formData));
+// hashState(outcome.state) returns fnv1a64:&lt;16-hex&gt; parity across client &amp; POST /api/validate-action</code></pre>
+        </details>
+        <div class="blueprint-shifts">
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">What disappears</span>
+            <p>Hand-written parallel validation logic, duplicate JSON Schema definitions for automated tool callers, and out-of-sync client and server input constraints.</p>
+          </div>
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">What becomes explicit</span>
+            <p>Declarative HTML tool attributes (<code>toolname</code>, <code>tooldescription</code>, <code>toolparamdescription</code>, <code>toolautosubmit</code>), tool annotations, and identical FNV-1a state hashes across DOM and JSON tracks.</p>
+          </div>
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">Platform gaps remaining</span>
+            <p>Native <code>navigator.modelContext.registerTool()</code> and Invoker Commands (<code>commandfor</code>/<code>command</code>) remain behind preview flags or partial support, requiring a feature-detected <code>CommandEvent</code> and registry fallback in <code>public/app.js</code>.</p>
+          </div>
+        </div>
+      </section>
+
       <!-- Dark Code & HTTP Wire Inspector -->
       <section class="inspector-section" aria-labelledby="inspector-heading">
         <div class="inspector-title-row">
