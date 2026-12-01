@@ -119,9 +119,24 @@ code {
 .page {
   max-width: 1280px;
   margin-inline: auto;
-  padding: 1.75rem 1.25rem 3.5rem;
+  padding: 1.5rem 1.25rem 3rem;
   display: grid;
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.35rem;
+}
+
+.page > * {
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .topbar-inner {
+    padding: 0.6rem 0.9rem;
+  }
+  .page {
+    padding: 1rem 0.9rem 2.25rem;
+    gap: 1.1rem;
+  }
 }
 
 .hero {
@@ -218,6 +233,7 @@ h3 {
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius);
   padding: 1.15rem 1.25rem;
+  min-width: 0;
 }
 
 .panel-header,
@@ -244,6 +260,7 @@ h3 {
   border-radius: 999px;
   padding: 0.2rem 0.65rem;
   color: var(--ink-muted);
+  overflow-wrap: anywhere;
 }
 
 .arch-svg {
@@ -272,7 +289,7 @@ h3 {
 
 .try-buttons {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 0.75rem;
 }
 
@@ -301,11 +318,14 @@ h3 {
   border-color: var(--ink);
 }
 
+a:focus-visible,
+button:focus-visible,
 .btn:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
-summary:focus-visible {
+summary:focus-visible,
+[tabindex]:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
@@ -485,6 +505,7 @@ summary:focus-visible {
   border: 1px dashed var(--hairline-strong);
   border-radius: var(--radius-sm);
   padding: 0.4rem 0.65rem;
+  overflow-wrap: anywhere;
 }
 
 .form-stage {
@@ -492,11 +513,13 @@ summary:focus-visible {
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
   padding: 1rem;
+  min-width: 0;
 }
 
 .action-form {
   display: grid;
   gap: 0.9rem;
+  min-width: 0;
 }
 
 .action-form[hidden] {
@@ -519,6 +542,7 @@ summary:focus-visible {
 .field-group {
   display: grid;
   gap: 0.25rem;
+  min-width: 0;
 }
 
 .field-group label {
@@ -918,6 +942,8 @@ summary:focus-visible {
 .inspector-section {
   display: grid;
   gap: 0.85rem;
+  min-width: 0;
+  scroll-margin-top: 16px;
 }
 
 .wire-details {
@@ -925,6 +951,7 @@ summary:focus-visible {
   border-radius: var(--radius-sm);
   overflow: hidden;
   background: var(--surface-subtle);
+  min-width: 0;
 }
 
 .wire-details summary {
@@ -950,7 +977,16 @@ summary:focus-visible {
   font-size: 0.82rem;
   line-height: 1.55;
   overflow-x: auto;
+  max-width: 100%;
   max-block-size: 380px;
+}
+
+pre.code-view code {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #f4f4f5;
+  font: inherit;
 }
 
 /* Popover & Dialog controlled via Invoker Commands */
@@ -1030,7 +1066,7 @@ summary:focus-visible {
 }
 @media (max-width: 860px) {
   .why-callout-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 .why-callout-item {
@@ -1183,7 +1219,7 @@ summary:focus-visible {
 @media (max-width: 900px) {
   .blueprint-compare,
   .blueprint-shifts {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1260,7 +1296,29 @@ summary:focus-visible {
 .jump-pill-demo:hover {
   background: #f0fdfa;
 }
+.jump-pill-neutral {
+  background: #ffffff;
+  color: #161614;
+  border-color: #cfc8b8;
+}
+.jump-pill-neutral:hover {
+  background: #faf8f4;
+  border-color: #161614;
+}
 .dev-blueprint,
 .live-demo-anchor {
   scroll-margin-top: 16px;
 }
+
+/* CSP-safe syntax highlighting tokens (WCAG AA on #18181b background) */
+.hl-kw { color: #c084fc; font-weight: 500; }
+.hl-str { color: #86efac; }
+.hl-cm { color: #a1a1aa; font-style: italic; }
+.hl-num { color: #fdba74; }
+.hl-fn { color: #7dd3fc; }
+.hl-tag { color: #f9a8d4; }
+.hl-attr { color: #fde047; }
+.hl-key { color: #93c5fd; }
+.hl-hdr { color: #5eead4; font-weight: 500; }
+.hl-ok { color: #4ade80; font-weight: 600; }
+.hl-deny { color: #fca5a5; font-weight: 600; }

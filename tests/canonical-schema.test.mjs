@@ -266,20 +266,66 @@ describe("Cloudflare Edge Worker endpoints", () => {
     },
   });
 
-  it("serves GET / with CSP frame-ancestors header", async () => {
-    const res = await worker.fetch(new Request("https://example.workers.dev/"), mockEnv);
-    assert.equal(res.status, 200);
-    const csp = res.headers.get("Content-Security-Policy") ?? "";
-    assert.match(csp, /frame-ancestors 'self' https:\/\/aifoc\.us https:\/\/\*\.aifoc\.us/);
+  it("serves static assets with CSP frame-ancestors, Cache-Control: no-cache, and no X-Frame-Options", async () => {
+    const paths = [
+      "/",
+      "/index.html",
+      "/styles.css",
+      "/app.js",
+      "/lib/canonical-schema.js",
+      "/lib/syntax-highlight.js",
+    ];
+    for (const pathname of paths) {
+      const res = await worker.fetch(new Request(`https://example.workers.dev${pathname}`), mockEnv);
+      assert.equal(res.status, 200, `Expected 200 for ${pathname}`);
+      const csp = res.headers.get("Content-Security-Policy") ?? "";
+      assert.match(
+        csp,
+        /frame-ancestors 'self' https:\/\/aifoc\.us https:\/\/\*\.aifoc\.us http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\*/,
+      );
+      assert.equal(res.headers.get("X-Frame-Options"), null);
+      assert.equal(res.headers.get("Cache-Control"), "no-cache");
+      assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
+    }
   });
 
-  it("serves GET /api/schema with actions, jsonSchema, and webMcpTools", async () => {
+  it("serves GET /api/schema with actions, jsonSchema, webMcpTools, and Cache-Control: no-store", async () => {
     const res = await worker.fetch(new Request("https://example.workers.dev/api/schema"), mockEnv);
     assert.equal(res.status, 200);
+    assert.equal(res.headers.get("Cache-Control"), "no-store");
+    assert.equal(res.headers.get("X-Frame-Options"), null);
     const body = await res.json();
     assert.ok(body.actions.add_item);
     assert.ok(body.jsonSchema.$defs.archive_completed);
     assert.equal(body.webMcpTools.length, 4);
+  });
+
+  it("handles malformed JSON (400), oversized payloads (413), and unsupported API methods (405)", async () => {
+    const badJson = await worker.fetch(
+      new Request("https://example.workers.dev/api/validate-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{not-json",
+      }),
+      mockEnv,
+    );
+    assert.equal(badJson.status, 400);
+
+    const oversized = await worker.fetch(
+      new Request("https://example.workers.dev/api/validate-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Content-Length": "100000" },
+        body: "{}",
+      }),
+      mockEnv,
+    );
+    assert.equal(oversized.status, 413);
+
+    const unsupported = await worker.fetch(
+      new Request("https://example.workers.dev/api/schema", { method: "DELETE" }),
+      mockEnv,
+    );
+    assert.equal(unsupported.status, 405);
   });
 
   it("validates POST /api/validate-action symmetrically with 200 and 422", async () => {

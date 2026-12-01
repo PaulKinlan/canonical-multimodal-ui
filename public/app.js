@@ -10,6 +10,7 @@ import {
   hashState,
   validateActionArgs,
 } from "/lib/canonical-schema.js";
+import { highlightElement } from "/lib/syntax-highlight.js";
 
 /**
  * Pure DOM element constructor using createElement and textContent.
@@ -1021,54 +1022,68 @@ function renderWireSnapshots() {
     webMcpTools: deriveWebMcpTools(),
     jsonSchema: deriveJsonSchema(),
   };
-  dom.wireSchemaView.textContent = JSON.stringify(
-    {
-      webMcpTools: schemaData.webMcpTools,
-      jsonSchema: schemaData.jsonSchema,
-    },
-    null,
-    2,
-  );
+  dom.wireSchemaView &&
+    highlightElement(
+      dom.wireSchemaView,
+      JSON.stringify(
+        {
+          webMcpTools: schemaData.webMcpTools,
+          jsonSchema: schemaData.jsonSchema,
+        },
+        null,
+        2,
+      ),
+      "json",
+    );
 
   const activeForm = getFormElement(appState.activeHumanAction);
   const markup = activeForm ? formatElementTree(activeForm) : "";
   const domHash = hashState(appState.domState);
   const toolHash = hashState(appState.toolState);
 
-  dom.wireDomSnapshotView.textContent = [
-    `// Generated <form> DOM for active action "${appState.activeHumanAction}"`,
-    markup,
-    "",
-    `// Parity Snapshot (${domHash === toolHash ? "DOM === TOOL" : "DOM !== TOOL"})`,
-    JSON.stringify(
-      {
-        domHash,
-        toolHash,
-        domState: appState.domState,
-        toolState: appState.toolState,
-      },
-      null,
-      2,
-    ),
-  ].join("\n");
+  dom.wireDomSnapshotView &&
+    highlightElement(
+      dom.wireDomSnapshotView,
+      [
+        `// Generated <form> DOM for active action "${appState.activeHumanAction}"`,
+        markup,
+        "",
+        `// Parity Snapshot (${domHash === toolHash ? "DOM === TOOL" : "DOM !== TOOL"})`,
+        JSON.stringify(
+          {
+            domHash,
+            toolHash,
+            domState: appState.domState,
+            toolState: appState.toolState,
+          },
+          null,
+          2,
+        ),
+      ].join("\n"),
+      "js",
+    );
 
   if (appState.httpWireLog.length === 0) {
-    dom.wireHttpLogView.textContent = "// Waiting for Edge Worker HTTP traffic...";
+    highlightElement(dom.wireHttpLogView, "// Waiting for Edge Worker HTTP traffic...", "wire");
   } else {
-    dom.wireHttpLogView.textContent = appState.httpWireLog
-      .map((entry) =>
-        [
-          `>>> ${entry.method} ${entry.path}`,
-          entry.requestBody ? `Request Body: ${JSON.stringify(entry.requestBody)}` : null,
-          `<<< HTTP ${entry.status}`,
-          `content-type: ${entry.headers["content-type"] ?? "n/a"}`,
-          `content-security-policy: ${entry.headers["content-security-policy"] ?? "n/a"}`,
-          JSON.stringify(entry.responseBody, null, 2),
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      )
-      .join("\n\n────────────────────────────────────────\n\n");
+    highlightElement(
+      dom.wireHttpLogView,
+      appState.httpWireLog
+        .map((entry) =>
+          [
+            `>>> ${entry.method} ${entry.path}`,
+            entry.requestBody ? `Request Body: ${JSON.stringify(entry.requestBody)}` : null,
+            `<<< HTTP ${entry.status}`,
+            `content-type: ${entry.headers["content-type"] ?? "n/a"}`,
+            `content-security-policy: ${entry.headers["content-security-policy"] ?? "n/a"}`,
+            JSON.stringify(entry.responseBody, null, 2),
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        )
+        .join("\n\n────────────────────────────────────────\n\n"),
+      "wire",
+    );
   }
 }
 
@@ -1225,6 +1240,26 @@ function setupGuidedActions() {
 }
 
 function wireControls() {
+  dom.tabsContainer.addEventListener("keydown", (event) => {
+    const tabs = Array.from(dom.tabsContainer.querySelectorAll("[role='tab']"));
+    const currentIndex = tabs.findIndex((tab) => tab === document.activeElement);
+    if (currentIndex === -1 || tabs.length === 0) return;
+
+    let nextIndex = -1;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabs.length - 1;
+    if (nextIndex === -1) return;
+
+    event.preventDefault();
+    const targetTab = tabs[nextIndex];
+    if (targetTab instanceof HTMLElement && targetTab.dataset.action) {
+      selectHumanAction(targetTab.dataset.action);
+      targetTab.focus();
+    }
+  });
+
   dom.toolSelect.addEventListener("change", () => {
     selectWebMcpTool(dom.toolSelect.value);
   });
@@ -1261,6 +1296,9 @@ function wireControls() {
   });
 
   dom.edgeValidateBtn.addEventListener("click", async () => {
+    clearNode(dom.webmcpErrorBox);
+    dom.webmcpErrorBox.hidden = true;
+
     const toolName = dom.toolSelect.value;
     let parsed;
     try {
@@ -1269,8 +1307,7 @@ function wireControls() {
       parsed = dom.argsEditor.value;
     }
     const res = await runEdgeValidationCheck(toolName, parsed);
-    if (res?.body && !res.body.valid && Array.isArray(res.body.errors)) {
-      clearNode(dom.webmcpErrorBox);
+    if (res?.body && (!res.body.valid || !res.body.ok) && Array.isArray(res.body.errors)) {
       dom.webmcpErrorBox.appendChild(
         createEl("strong", { textContent: `Edge /api/validate-action (${res.status}) rejected:` }),
       );
@@ -1284,6 +1321,27 @@ function wireControls() {
         ),
       );
       dom.webmcpErrorBox.hidden = false;
+      recordTrace({
+        modality: "EDGE API",
+        action: toolName,
+        ok: false,
+        args: parsed,
+        beforeHash: res.body.baselineHash ?? hashState(createInitialState()),
+        afterHash: res.body.nextStateHash ?? hashState(createInitialState()),
+        errors: res.body.errors,
+      });
+      renderTraceFeed();
+    } else if (res?.body?.ok) {
+      recordTrace({
+        modality: "EDGE API",
+        action: toolName,
+        ok: true,
+        args: res.body.normalizedArgs ?? parsed,
+        beforeHash: res.body.baselineHash ?? hashState(createInitialState()),
+        afterHash: res.body.nextStateHash ?? hashState(createInitialState()),
+        errors: [],
+      });
+      renderTraceFeed();
     }
   });
 
@@ -1317,7 +1375,15 @@ function wireControls() {
   });
 }
 
+function highlightStaticCodeBlocks() {
+  const staticBlocks = document.querySelectorAll(".dev-blueprint pre.code-view code");
+  for (const codeEl of staticBlocks) {
+    highlightElement(codeEl);
+  }
+}
+
 async function init() {
+  highlightStaticCodeBlocks();
   setupInvokerCommandsFallback();
   buildHumanForms();
   renderSchemaPopover();

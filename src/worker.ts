@@ -27,6 +27,7 @@ const MAX_BODY_BYTES = 65_536;
 function applySecurityHeaders(headers: Headers): Headers {
   const next = new Headers(headers);
   next.set("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+  next.delete("X-Frame-Options");
   next.set("X-Content-Type-Options", "nosniff");
   next.set("Referrer-Policy", "strict-origin-when-cross-origin");
   next.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
@@ -221,6 +222,7 @@ export default {
 
       const assetResponse = await env.ASSETS.fetch(request);
       const headers = applySecurityHeaders(assetResponse.headers);
+      headers.set("Cache-Control", "no-cache");
       return new Response(assetResponse.body, {
         status: assetResponse.status,
         statusText: assetResponse.statusText,

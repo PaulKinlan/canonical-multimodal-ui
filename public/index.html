@@ -6,7 +6,7 @@
     <title>Canonical Multimodal UI — Single-Source HTML Forms &amp; WebMCP Tools</title>
     <meta
       name="description"
-      content="Interactive prototype proving single-source action definitions project into semantic HTML forms and WebMCP JSON tools backed by one deterministic state reducer."
+      content="Single declarative action schema generating both keyboard-accessible HTML/FormData controls and WebMCP JSON tool descriptors backed by one shared FNV-1a hashed reducer."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -48,43 +48,283 @@
 
     <main class="page">
       <section class="hero">
-        <p class="kicker">CANONICAL MULTIMODAL SCHEMA · EDGE PROTOTYPE</p>
+        <p class="kicker">CANONICAL MULTIMODAL SCHEMA · LAB EXPERIMENT</p>
         <h1>One Action Schema, Two Native Interfaces</h1>
         <p class="lede">
-          Every mutation on this page is declared once in <code>ACTION_DEFINITIONS</code>. From that single
-          definition, the runtime generates semantic HTML <code>&lt;form&gt;</code> controls with declarative WebMCP
-          attributes on the left and imperative <code>registerTool()</code> JSON schemas on the right, both executing
-          through the same pure reducer and FNV-1a state hash.
+          Every mutation on this page is declared once in <code>ACTION_DEFINITIONS</code>
+          (<code>public/lib/canonical-schema.js</code>). From that single frozen object, the runtime projects
+          ARIA-accessible HTML <code>&lt;form&gt;</code> controls with declarative WebMCP attributes on the left and
+          imperative <code>registerTool()</code> JSON schemas on the right, both executing through the same pure
+          reducer and 64-bit FNV-1a state hash.
         </p>
       </section>
 
-      <section class="why-callout" aria-label="Why this lab exists and what it is useful for">
+      <section class="why-callout" aria-label="Problem statement and falsifiable hypothesis">
         <div class="why-callout-grid">
           <div class="why-callout-item">
-            <span class="why-label">Why this exists</span>
-            <p>Maintaining separate HTML forms for people and bespoke JSON tool schemas for automated callers causes validation rules, state updates, and drift bugs to diverge over time.</p>
+            <span class="why-label">Problem &amp; Hypothesis</span>
+            <p>
+              Separate HTML forms and JSON tool schemas drift when enums, required fields, or length rules change.
+              Generating both from one <code>ACTION_DEFINITIONS</code> map removes that divergence.
+            </p>
           </div>
           <div class="why-callout-item">
-            <span class="why-label">What it is good for</span>
-            <p>Demonstrating one canonical <code>ACTION_DEFINITIONS</code> registry that simultaneously generates ARIA-accessible HTML forms and WebMCP JSON tool schemas backed by one deterministic FNV-1a hashed state reducer.</p>
+            <span class="why-label">Confirm Signal</span>
+            <p>
+              Dispatching an identical action through the HTML form UI or the headless WebMCP console runs the same
+              shared reducer and produces byte-identical <code>fnv1a64</code> state hashes and validation errors.
+            </p>
           </div>
           <div class="why-callout-item">
-            <span class="why-label">What to try first</span>
-            <p>Submit an action using the left <strong>Declarative HTML Forms &amp; Board</strong> form (or click <strong>Submit Form as Human</strong>) and run the matching JSON action in <strong>Headless WebMCP Tool Console</strong> (<strong>Execute via WebMCP</strong> or <strong>Invoke Same Action via JSON WebMCP</strong>) to confirm both paths produce the identical state hash.</p>
+            <span class="why-label">Falsify Signal</span>
+            <p>
+              Multi-field cross-validation, conditional sub-fields, or visual layout constraints force UI-only
+              overrides that break single-schema generation and split validation behavior.
+            </p>
           </div>
         </div>
       </section>
+
       <nav class="lab-jump-bar" aria-label="Quick section navigation">
-        <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; Code &amp; Page Setup</a>
-        <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Skip to Live Interactive Demo</a>
+        <a class="jump-pill jump-pill-demo" href="#workspace">&#9654; Interactive Workbench</a>
+        <a class="jump-pill jump-pill-neutral" href="#inspector">Schema &amp; Wire Inspector</a>
+        <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; How This Is Set Up</a>
       </nav>
-      <section id="developer-code" class="dev-blueprint" aria-label="Developer code and future of web development blueprint">
+
+      <div id="live-demo" class="live-demo-anchor" tabindex="-1"></div>
+
+      <section class="try-strip" aria-label="Guided verification actions">
+        <div class="try-header">
+          <div>
+            <h2>Run Parity Verification</h2>
+            <p class="muted">
+              Execute steps 1 through 3 in order to test DOM-to-WebMCP state convergence and identical schema rejection.
+            </p>
+          </div>
+          <div class="try-meta">
+            <button
+              type="button"
+              class="btn btn-secondary"
+              id="sync-tool-to-dom-btn"
+              title="Align Tool Track state to match DOM Track state"
+            >
+              Sync Tracks
+            </button>
+            <button
+              type="button"
+              class="btn btn-secondary"
+              commandfor="reset-board-dialog"
+              command="show-modal"
+            >
+              Reset Board
+            </button>
+          </div>
+        </div>
+        <div class="try-buttons">
+          <button type="button" class="btn btn-try" id="try-human-submit">
+            <span class="try-step">1</span>
+            <span class="try-text">Submit Form as Human</span>
+          </button>
+          <button type="button" class="btn btn-try" id="try-webmcp-invoke">
+            <span class="try-step">2</span>
+            <span class="try-text">Invoke Same Action via JSON WebMCP</span>
+          </button>
+          <button type="button" class="btn btn-try btn-try-danger" id="try-validation-error">
+            <span class="try-step">3</span>
+            <span class="try-text">Trigger Validation Error on Both Surfaces</span>
+          </button>
+        </div>
+      </section>
+
+      <section id="workspace" class="workspace" aria-label="Dual modality interactive workspace">
+        <!-- Left Pane: Human UI Forms + Live Task Board -->
+        <section class="pane pane-human" aria-labelledby="human-pane-heading">
+          <div class="pane-header">
+            <div>
+              <p class="pane-kicker pane-kicker-human">MODALITY A · HUMAN UI</p>
+              <h2 id="human-pane-heading">Declarative HTML Forms &amp; Board</h2>
+            </div>
+            <div class="pane-actions">
+              <button
+                type="button"
+                class="btn btn-ghost"
+                id="schema-popover-trigger"
+                commandfor="schema-popover"
+                command="toggle-popover"
+                aria-expanded="false"
+                aria-controls="schema-popover"
+              >
+                Action Schema Rules
+              </button>
+            </div>
+          </div>
+
+          <!-- Popover controlled declaratively via Invoker Command -->
+          <div id="schema-popover" popover class="schema-popover">
+            <div class="popover-header">
+              <h3>Active Action Schema Metadata</h3>
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                commandfor="schema-popover"
+                command="hide-popover"
+              >
+                Close
+              </button>
+            </div>
+            <p id="popover-action-desc" class="muted"></p>
+            <dl class="popover-meta" id="popover-action-meta"></dl>
+          </div>
+
+          <div
+            class="action-tabs"
+            role="tablist"
+            aria-label="Select human form action"
+            id="human-action-tabs"
+          ></div>
+
+          <div class="invoker-hint" id="invoker-support-pill"></div>
+
+          <!-- Target element for custom Invoker Commands (--select-action, --target-task, --reset-form) -->
+          <div id="human-form-stage" class="form-stage" aria-live="polite"></div>
+
+          <div class="board-section">
+            <div class="board-header">
+              <h3>Live Task Board</h3>
+              <div class="board-counters">
+                <span class="stat-chip" id="active-task-count">0 active</span>
+                <span class="stat-chip" id="archived-task-count">0 archived</span>
+              </div>
+            </div>
+            <ul class="task-list" id="task-board-list" aria-live="polite"></ul>
+          </div>
+        </section>
+
+        <!-- Right Pane: Headless WebMCP Tool Console + State Parity Counter -->
+        <section class="pane pane-webmcp" aria-labelledby="webmcp-pane-heading">
+          <div class="pane-header">
+            <div>
+              <p class="pane-kicker pane-kicker-webmcp">MODALITY B · MACHINE TOOL API</p>
+              <h2 id="webmcp-pane-heading">Headless WebMCP Tool Console</h2>
+            </div>
+            <span class="status-pill" id="webmcp-runtime-pill">Checking WebMCP…</span>
+          </div>
+
+          <div class="parity-card" id="parity-card" aria-live="polite">
+            <div class="parity-top">
+              <span class="parity-label">State Parity Counter</span>
+              <span class="parity-badge" id="parity-status-badge">INITIALIZED</span>
+            </div>
+            <div class="hash-grid">
+              <div class="hash-box">
+                <span class="hash-title">DOM State Hash</span>
+                <code class="hash-value" id="dom-state-hash">fnv1a64:0000000000000000</code>
+              </div>
+              <div class="hash-eq" id="hash-equality-symbol" aria-label="equals">===</div>
+              <div class="hash-box">
+                <span class="hash-title">Tool State Hash</span>
+                <code class="hash-value" id="tool-state-hash">fnv1a64:0000000000000000</code>
+              </div>
+            </div>
+            <div class="parity-stats">
+              <span>DOM mutations: <strong id="dom-action-count">0</strong></span>
+              <span>WebMCP calls: <strong id="tool-action-count">0</strong></span>
+              <span>Verified matches: <strong id="parity-match-count">0</strong></span>
+              <span>Rejection parity: <strong id="rejection-parity-status">n/a</strong></span>
+            </div>
+          </div>
+
+          <div class="webmcp-console">
+            <div class="console-row">
+              <div class="field-group">
+                <label for="webmcp-tool-select">Registered WebMCP Tool</label>
+                <select id="webmcp-tool-select"></select>
+              </div>
+              <div class="tool-annotations" id="webmcp-tool-annotations"></div>
+            </div>
+
+            <div class="field-group">
+              <div class="editor-label-row">
+                <label for="webmcp-args-editor">Tool Input Arguments (JSON)</label>
+                <div class="editor-quick-btns">
+                  <button type="button" class="btn btn-ghost btn-sm" id="load-tool-example-btn">
+                    Load Example
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="copy-form-to-json-btn">
+                    Copy from Active Form
+                  </button>
+                </div>
+              </div>
+              <textarea
+                id="webmcp-args-editor"
+                class="json-editor"
+                rows="6"
+                spellcheck="false"
+                aria-describedby="webmcp-editor-hint"
+              ></textarea>
+              <span id="webmcp-editor-hint" class="field-hint">
+                Validated against the identical <code>validateActionArgs()</code> contract used by HTML forms. Edge
+                verification tests against the stateless seed state <code>createInitialState()</code>.
+              </span>
+            </div>
+
+            <div id="webmcp-error-box" class="error-summary" role="alert" hidden></div>
+
+            <div class="console-actions">
+              <button type="button" class="btn btn-primary btn-webmcp" id="webmcp-execute-btn">
+                Execute via WebMCP
+              </button>
+              <button type="button" class="btn btn-secondary" id="edge-validate-btn">
+                Verify via Edge POST /api/validate-action
+              </button>
+            </div>
+          </div>
+
+          <div class="trace-section">
+            <div class="trace-header">
+              <h3>Action Trace Feed</h3>
+              <span class="muted" id="trace-count">0 events</span>
+            </div>
+            <ol class="trace-feed" id="trace-feed" aria-live="polite"></ol>
+          </div>
+        </section>
+      </section>
+
+      <!-- Dark Code & HTTP Wire Inspector -->
+      <section id="inspector" class="inspector-section" aria-labelledby="inspector-heading">
+        <div class="inspector-title-row">
+          <h2 id="inspector-heading">Live Schema, Generated DOM &amp; HTTP Wire Inspector</h2>
+          <span class="badge-mono">Zero-duplication single source</span>
+        </div>
+
+        <details class="wire-details" name="wire" open>
+          <summary>Derived WebMCP Tools &amp; Draft 2020-12 JSON Schema (GET /api/schema)</summary>
+          <pre class="code-view" tabindex="0"><code id="wire-schema-view" data-lang="json"></code></pre>
+        </details>
+
+        <details class="wire-details" name="wire">
+          <summary>Generated Declarative &lt;form&gt; Markup &amp; Dual-Track State Snapshot</summary>
+          <pre class="code-view" tabindex="0"><code id="wire-dom-snapshot-view" data-lang="js"></code></pre>
+        </details>
+
+        <details class="wire-details" name="wire">
+          <summary>Edge Worker HTTP Wire Log (GET /api/schema &amp; POST /api/validate-action)</summary>
+          <pre class="code-view" tabindex="0"><code id="wire-http-log-view" data-lang="wire"></code></pre>
+        </details>
+      </section>
+
+      <section id="developer-code" class="dev-blueprint" aria-label="How this single-source pattern is set up">
         <div class="blueprint-header">
-          <span class="blueprint-eyebrow">Developer Code &amp; Future of Web Development</span>
-          <h2>What You Actually Write With This Pattern</h2>
-          <p class="blueprint-intro">Define each state transition once in <code>ACTION_DEFINITIONS</code> (<code>public/lib/canonical-schema.js</code>) and project semantic HTML forms, Draft 2020-12 JSON Schema, WebMCP tool descriptors, and edge validation from the same frozen declaration.</p>
-          <div class="blueprint-files" aria-label="Real implementation source files">
-            <span class="blueprint-files-label">Real source files:</span>
+          <span class="blueprint-eyebrow">How This Is Set Up</span>
+          <h2>Single-Source Schema Architecture</h2>
+          <p class="blueprint-intro">
+            Each state transition is defined once in <code>ACTION_DEFINITIONS</code>
+            (<code>public/lib/canonical-schema.js</code>). The browser runtime and Cloudflare Worker both import the
+            exact same module to build semantic HTML forms, Draft 2020-12 JSON Schema, WebMCP tool descriptors, and
+            stateless edge validation.
+          </p>
+          <div class="blueprint-files" aria-label="Implementation source files">
+            <span class="blueprint-files-label">Source files:</span>
             <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
             <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/lib/canonical-schema.js" target="_blank" rel="noopener noreferrer">public/lib/canonical-schema.js</a>
             <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
@@ -93,13 +333,13 @@
         </div>
         <div class="blueprint-compare">
           <div class="blueprint-col">
-            <span class="blueprint-col-label blueprint-label-today">Today's pattern (the friction)</span>
-            <pre class="code-view blueprint-code" tabindex="0"><code>// Separate form markup, human validator, and duplicate tool schema drift over time
+            <span class="blueprint-col-label blueprint-label-today">Split definitions (drift risk)</span>
+            <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Separate form markup, UI validator, and tool schema diverge over time
 function TaskForm() {
   return createEl("form", { onSubmit: validateHumanForm }, [titleInput, prioritySelect]);
 }
 
-const modelToolSchema = {
+const toolSchema = {
   name: "add_item",
   parameters: {
     type: "object",
@@ -110,27 +350,31 @@ const modelToolSchema = {
 };</code></pre>
           </div>
           <div class="blueprint-col">
-            <span class="blueprint-col-label blueprint-label-future">With this pattern (what you author)</span>
-            <pre class="code-view blueprint-code" tabindex="0"><code>// public/lib/canonical-schema.js — single source for DOM forms, WebMCP tools, and Worker API
+            <span class="blueprint-col-label blueprint-label-future">Single-source declaration (this lab)</span>
+            <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// public/lib/canonical-schema.js — shared by DOM forms, WebMCP tools, and Worker API
 export const ACTION_DEFINITIONS = Object.freeze({
   add_item: Object.freeze({
     name: "add_item",
     toolautosubmit: true,
-    annotations: Object.freeze({ readOnlyHint: false, destructiveHint: false }),
+    annotations: Object.freeze({ readOnlyHint: false, destructiveHint: false, idempotentHint: false }),
     fields: Object.freeze([
-      Object.freeze({ name: "title", label: "Task Title", type: "string", required: true, minLength: 3 }),
-      Object.freeze({ name: "priority", label: "Priority", type: "string", enum: ["low", "medium", "high", "critical"] }),
-      Object.freeze({ name: "owner", label: "Owner Handle", type: "string", required: true, default: "unassigned" }),
+      Object.freeze({ name: "title", label: "Task Title", type: "string", required: true, minLength: 3, maxLength: 120 }),
+      Object.freeze({ name: "priority", label: "Priority", type: "string", required: true, enum: ["low", "medium", "high", "critical"] }),
+      Object.freeze({ name: "owner", label: "Owner Handle", type: "string", required: true, minLength: 2, maxLength: 32, default: "unassigned" }),
     ]),
   }),
 });
-// Browser builds &lt;form toolname="add_item"&gt; + registers navigator.modelContext tools from this map</code></pre>
+// Runtime generates &lt;form toolname="add_item"&gt; and registers WebMCP tools from this map</code></pre>
           </div>
         </div>
-        <details class="blueprint-details blueprint-setup" open>
-          <summary>Complete Page Setup: Real Definition, HTML Markup &amp; Wiring</summary>
-          <p class="blueprint-setup-note">End-to-end page configuration: declarative HTML mount containers and Invoker Command triggers in <code>public/index.html</code>, complete verbatim <code>add_item</code> and <code>update_priority</code> entries from <code>public/lib/canonical-schema.js</code>, and runtime projection in <code>public/app.js</code> and <code>src/worker.ts</code>.</p>
-          <pre class="code-view blueprint-code" tabindex="0"><code>&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
+        <details class="blueprint-details blueprint-setup">
+          <summary>Complete Page Setup: Verbatim Schema, HTML Mount Points &amp; Runtime Wiring</summary>
+          <p class="blueprint-setup-note">
+            Declarative Invoker Command triggers in <code>public/index.html</code>, verbatim <code>add_item</code> and
+            <code>update_priority</code> definitions from <code>public/lib/canonical-schema.js</code>, and dual-track
+            execution in <code>public/app.js</code> and <code>src/worker.ts</code>.
+          </p>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">&lt;!-- 1. Page HTML Setup (public/index.html) --&gt;
 &lt;button type="button" class="btn btn-secondary" commandfor="reset-board-dialog" command="show-modal"&gt;
   Reset Board
 &lt;/button&gt;
@@ -145,7 +389,7 @@ export const ACTION_DEFINITIONS = Object.freeze({
 &lt;dialog id="reset-board-dialog" class="modal-dialog"&gt;...&lt;/dialog&gt;
 &lt;script type="module" src="/app.js"&gt;&lt;/script&gt;
 
-// 2. Complete ACTION_DEFINITIONS Entry (verbatim from public/lib/canonical-schema.js)
+// 2. Complete ACTION_DEFINITIONS Entries (verbatim from public/lib/canonical-schema.js)
 export const ACTION_DEFINITIONS = Object.freeze({
   add_item: Object.freeze({
     name: "add_item",
@@ -274,8 +518,8 @@ const parityOk = hashState(domOutcome.state) === hashState(toolOutcome.state);
 // src/worker.ts: POST /api/validate-action returns { ok, valid, errors, nextStateHash: outcome.hash }</code></pre>
         </details>
         <details class="blueprint-details">
-          <summary>Core Plumbing Required Today (Browser + Edge / Protocol Contract)</summary>
-          <pre class="code-view blueprint-code" tabindex="0"><code>// public/app.js + src/worker.ts — shared reducer, FNV-1a parity hash, and WebMCP fallback
+          <summary>Browser + Edge Parity Contract (FormData Coercion, WebMCP Fallback &amp; FNV-1a Hashing)</summary>
+          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// public/app.js + src/worker.ts — shared reducer, FNV-1a parity hash, and WebMCP fallback
 for (const field of action.fields) {
   input.setAttribute("aria-describedby", hintId);
   input.setAttribute("toolparamdescription", field.description);
@@ -290,48 +534,29 @@ const outcome = executeAction(state, actionName, coerceFormData(actionName, form
         </details>
         <div class="blueprint-shifts">
           <div class="blueprint-shift-card">
-            <span class="blueprint-shift-label">What disappears</span>
-            <p>Hand-written parallel validation logic, duplicate JSON Schema definitions for automated tool callers, and out-of-sync client and server input constraints.</p>
+            <span class="blueprint-shift-label">Eliminated duplication</span>
+            <p>
+              Separate form validators, hand-maintained JSON Schema copies for automated tool callers, and mismatched
+              client/server input rules are replaced by one shared module.
+            </p>
           </div>
           <div class="blueprint-shift-card">
-            <span class="blueprint-shift-label">What becomes explicit</span>
-            <p>Declarative HTML tool attributes (<code>toolname</code>, <code>tooldescription</code>, <code>toolparamdescription</code>, <code>toolautosubmit</code>), tool annotations, and identical FNV-1a state hashes across DOM and JSON tracks.</p>
+            <span class="blueprint-shift-label">Explicit wire contract</span>
+            <p>
+              Declarative HTML tool attributes (<code>toolname</code>, <code>tooldescription</code>,
+              <code>toolparamdescription</code>, <code>toolautosubmit</code>), tool annotations, and deterministic
+              <code>fnv1a64</code> hashes make state equivalence testable.
+            </p>
           </div>
           <div class="blueprint-shift-card">
             <span class="blueprint-shift-label">Platform gaps remaining</span>
-            <p>Native <code>navigator.modelContext.registerTool()</code> and Invoker Commands (<code>commandfor</code>/<code>command</code>) remain behind preview flags or partial support, requiring a feature-detected <code>CommandEvent</code> and registry fallback in <code>public/app.js</code>.</p>
+            <p>
+              Native <code>navigator.modelContext.registerTool()</code> and Invoker Commands
+              (<code>commandfor</code>/<code>command</code>) remain behind preview flags or partial support, requiring
+              a feature-detected <code>CommandEvent</code> and registry fallback in <code>public/app.js</code>.
+            </p>
           </div>
         </div>
-      </section>
-      <div id="live-demo" class="live-demo-anchor" tabindex="-1"></div>
-
-      <section class="concept-grid" aria-label="Architecture overview">
-        <article class="concept-card">
-          <p class="concept-num">1. The Problem</p>
-          <h2>UI Forms and Tool APIs Drift</h2>
-          <p>
-            When human forms and agent tool definitions are maintained in separate files, field enums, length bounds,
-            defaults, and confirmation rules diverge immediately. An action succeeds through one interface and fails
-            or mutates different fields through the other.
-          </p>
-        </article>
-        <article class="concept-card">
-          <p class="concept-num">2. The Goal</p>
-          <h2>Single-Source Parity</h2>
-          <p>
-            Declare each capability once with typed field constraints, defaults, and safety annotations. Project that
-            single schema into both ARIA-labeled DOM forms and WebMCP JSON tools backed by one pure reducer.
-          </p>
-        </article>
-        <article class="concept-card">
-          <p class="concept-num">3. How It Works</p>
-          <h2>Shared Validation &amp; FNV-1a Hash</h2>
-          <p>
-            <code>coerceFormData()</code> normalizes DOM submissions into the same argument shape as WebMCP JSON calls.
-            Both paths call <code>validateActionArgs()</code> and <code>reduceState()</code>, proving byte-identical
-            transitions via 64-bit FNV-1a <code>hashState()</code>.
-          </p>
-        </article>
       </section>
 
       <section class="diagram-panel" aria-label="Single-source runtime flow diagram">
@@ -390,7 +615,7 @@ const outcome = executeAction(state, actionName, coerceFormData(actionName, form
           <!-- Right modality: WebMCP -->
           <rect x="514" y="100" width="372" height="72" rx="6" fill="#faf8f4" stroke="#0f766e" stroke-width="1.5" />
           <text x="700" y="122" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="600" fill="#0f766e">
-            Agent Modality: WebMCP JSON Tools
+            Machine Modality: WebMCP JSON Tools
           </text>
           <text x="700" y="141" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#161614">
             deriveJsonSchema() + deriveWebMcpTools() → registerTool()
@@ -412,225 +637,6 @@ const outcome = executeAction(state, actionName, coerceFormData(actionName, form
             Parity Guarantee: hashState(domState) === hashState(toolState)
           </text>
         </svg>
-      </section>
-
-      <section class="try-strip" aria-label="Guided verification actions">
-        <div class="try-header">
-          <div>
-            <h2>3 Things To Try</h2>
-            <p class="muted">
-              Run these three steps in order to test DOM-to-WebMCP state convergence and symmetric schema rejection.
-            </p>
-          </div>
-          <div class="try-meta">
-            <button
-              type="button"
-              class="btn btn-secondary"
-              id="sync-tool-to-dom-btn"
-              title="Align Tool Track state to match DOM Track state"
-            >
-              Sync Tracks
-            </button>
-            <button
-              type="button"
-              class="btn btn-secondary"
-              commandfor="reset-board-dialog"
-              command="show-modal"
-            >
-              Reset Board
-            </button>
-          </div>
-        </div>
-        <div class="try-buttons">
-          <button type="button" class="btn btn-try" id="try-human-submit">
-            <span class="try-step">1</span>
-            <span class="try-text">Submit Form as Human</span>
-          </button>
-          <button type="button" class="btn btn-try" id="try-webmcp-invoke">
-            <span class="try-step">2</span>
-            <span class="try-text">Invoke Same Action via JSON WebMCP</span>
-          </button>
-          <button type="button" class="btn btn-try btn-try-danger" id="try-validation-error">
-            <span class="try-step">3</span>
-            <span class="try-text">Trigger Schema Validation Error &amp; Watch Both Reject Identically</span>
-          </button>
-        </div>
-      </section>
-
-      <section id="workspace" class="workspace" aria-label="Dual modality interactive workspace">
-        <!-- Left Pane: Human UI Forms + Live Task Board -->
-        <section class="pane pane-human" aria-labelledby="human-pane-heading">
-          <div class="pane-header">
-            <div>
-              <p class="pane-kicker pane-kicker-human">MODALITY A · HUMAN UI</p>
-              <h2 id="human-pane-heading">Declarative HTML Forms &amp; Board</h2>
-            </div>
-            <div class="pane-actions">
-              <button
-                type="button"
-                class="btn btn-ghost"
-                id="schema-popover-trigger"
-                commandfor="schema-popover"
-                command="toggle-popover"
-                aria-expanded="false"
-                aria-controls="schema-popover"
-              >
-                Action Schema Rules
-              </button>
-            </div>
-          </div>
-
-          <!-- Popover controlled declaratively via Invoker Command -->
-          <div id="schema-popover" popover class="schema-popover">
-            <div class="popover-header">
-              <h3>Active Action Schema Metadata</h3>
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                commandfor="schema-popover"
-                command="hide-popover"
-              >
-                Close
-              </button>
-            </div>
-            <p id="popover-action-desc" class="muted"></p>
-            <dl class="popover-meta" id="popover-action-meta"></dl>
-          </div>
-
-          <div
-            class="action-tabs"
-            role="tablist"
-            aria-label="Select human form action"
-            id="human-action-tabs"
-          ></div>
-
-          <div class="invoker-hint" id="invoker-support-pill"></div>
-
-          <!-- Target element for custom Invoker Commands (--select-action, --target-task) -->
-          <div id="human-form-stage" class="form-stage" aria-live="polite"></div>
-
-          <div class="board-section">
-            <div class="board-header">
-              <h3>Live Task Board</h3>
-              <div class="board-counters">
-                <span class="stat-chip" id="active-task-count">0 active</span>
-                <span class="stat-chip" id="archived-task-count">0 archived</span>
-              </div>
-            </div>
-            <ul class="task-list" id="task-board-list" aria-live="polite"></ul>
-          </div>
-        </section>
-
-        <!-- Right Pane: Headless WebMCP Tool Console + State Parity Counter -->
-        <section class="pane pane-webmcp" aria-labelledby="webmcp-pane-heading">
-          <div class="pane-header">
-            <div>
-              <p class="pane-kicker pane-kicker-webmcp">MODALITY B · AGENT TOOL API</p>
-              <h2 id="webmcp-pane-heading">Headless WebMCP Tool Console</h2>
-            </div>
-            <span class="status-pill" id="webmcp-runtime-pill">Checking WebMCP…</span>
-          </div>
-
-          <div class="parity-card" id="parity-card" aria-live="polite">
-            <div class="parity-top">
-              <span class="parity-label">State Parity Counter</span>
-              <span class="parity-badge" id="parity-status-badge">INITIALIZED</span>
-            </div>
-            <div class="hash-grid">
-              <div class="hash-box">
-                <span class="hash-title">DOM State Hash</span>
-                <code class="hash-value" id="dom-state-hash">fnv1a64:0000000000000000</code>
-              </div>
-              <div class="hash-eq" id="hash-equality-symbol" aria-label="equals">===</div>
-              <div class="hash-box">
-                <span class="hash-title">Tool State Hash</span>
-                <code class="hash-value" id="tool-state-hash">fnv1a64:0000000000000000</code>
-              </div>
-            </div>
-            <div class="parity-stats">
-              <span>DOM mutations: <strong id="dom-action-count">0</strong></span>
-              <span>WebMCP calls: <strong id="tool-action-count">0</strong></span>
-              <span>Verified matches: <strong id="parity-match-count">0</strong></span>
-              <span>Rejection parity: <strong id="rejection-parity-status">n/a</strong></span>
-            </div>
-          </div>
-
-          <div class="webmcp-console">
-            <div class="console-row">
-              <div class="field-group">
-                <label for="webmcp-tool-select">Registered WebMCP Tool</label>
-                <select id="webmcp-tool-select"></select>
-              </div>
-              <div class="tool-annotations" id="webmcp-tool-annotations"></div>
-            </div>
-
-            <div class="field-group">
-              <div class="editor-label-row">
-                <label for="webmcp-args-editor">Tool Input Arguments (JSON)</label>
-                <div class="editor-quick-btns">
-                  <button type="button" class="btn btn-ghost btn-sm" id="load-tool-example-btn">
-                    Load Example
-                  </button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="copy-form-to-json-btn">
-                    Copy from Active Form
-                  </button>
-                </div>
-              </div>
-              <textarea
-                id="webmcp-args-editor"
-                class="json-editor"
-                rows="6"
-                spellcheck="false"
-                aria-describedby="webmcp-editor-hint"
-              ></textarea>
-              <span id="webmcp-editor-hint" class="field-hint">
-                Validated against the identical <code>validateActionArgs()</code> contract used by HTML forms.
-              </span>
-            </div>
-
-            <div id="webmcp-error-box" class="error-summary" role="alert" hidden></div>
-
-            <div class="console-actions">
-              <button type="button" class="btn btn-primary btn-webmcp" id="webmcp-execute-btn">
-                Execute via WebMCP
-              </button>
-              <button type="button" class="btn btn-secondary" id="edge-validate-btn">
-                Verify via Edge POST /api/validate-action
-              </button>
-            </div>
-          </div>
-
-          <div class="trace-section">
-            <div class="trace-header">
-              <h3>Action Trace Feed</h3>
-              <span class="muted" id="trace-count">0 events</span>
-            </div>
-            <ol class="trace-feed" id="trace-feed" aria-live="polite"></ol>
-          </div>
-        </section>
-      </section>
-
-      <!-- Dark Code & HTTP Wire Inspector -->
-      <section class="inspector-section" aria-labelledby="inspector-heading">
-        <div class="inspector-title-row">
-          <h2 id="inspector-heading">Code, Schema &amp; HTTP Wire Inspector</h2>
-          <span class="badge-mono">Zero-duplication single source</span>
-        </div>
-
-        <details class="wire-details" name="wire" open>
-          <summary>Derived WebMCP Tools &amp; Draft 2020-12 JSON Schema (GET /api/schema)</summary>
-          <pre class="code-view" id="wire-schema-view"></pre>
-        </details>
-
-        <details class="wire-details" name="wire">
-          <summary>Generated Declarative &lt;form&gt; Markup &amp; Dual-Track State Snapshot</summary>
-          <pre class="code-view" id="wire-dom-snapshot-view"></pre>
-        </details>
-
-        <details class="wire-details" name="wire">
-          <summary>Edge Worker HTTP Wire Log (GET /api/schema &amp; POST /api/validate-action)</summary>
-          <pre class="code-view" id="wire-http-log-view"></pre>
-        </details>
       </section>
     </main>
 
