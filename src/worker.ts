@@ -1,12 +1,14 @@
 import {
   ACTION_DEFINITIONS,
   ACTION_NAMES,
+  DRIFT_SPECS,
   createInitialState,
   deriveJsonSchema,
   deriveWebMcpTools,
   executeAction,
   hashState,
   validateActionArgs,
+  validateDriftedAgentCall,
 } from "../public/lib/canonical-schema.js";
 
 const CONTENT_SECURITY_POLICY = [
@@ -117,9 +119,11 @@ export default {
         return jsonResponse(
           {
             schemaVersion: "2026-12-02",
+            portal: "Harbour Goods — Self-Service Order Return & Support Portal",
             source: "public/lib/canonical-schema.js",
             actions: ACTION_DEFINITIONS,
             actionNames: ACTION_NAMES,
+            driftSpecs: DRIFT_SPECS,
             jsonSchema: deriveJsonSchema(),
             webMcpTools: deriveWebMcpTools(),
             initialStateHash: hashState(initialState),
@@ -169,10 +173,38 @@ export default {
                 ? record.name
                 : "";
         const rawArgs = "args" in record ? record.args : record.arguments;
+        const driftMode = record.driftMode === true;
 
-        const validation = validateActionArgs(actionName, rawArgs);
         const initialState = createInitialState();
         const baselineHash = hashState(initialState);
+
+        if (driftMode) {
+          const driftCheck = validateDriftedAgentCall(actionName, rawArgs);
+          if (!driftCheck.valid) {
+            console.log(
+              JSON.stringify({
+                message: "action_parity_drift_rejected",
+                action: actionName,
+                errorCount: driftCheck.errors.length,
+              }),
+            );
+            return jsonResponse(
+              {
+                ok: false,
+                valid: false,
+                driftMode: true,
+                errorCode: "PARITY_DRIFT_ERROR",
+                action: driftCheck.action,
+                errors: driftCheck.errors,
+                baselineHash,
+                nextStateHash: baselineHash,
+              },
+              400,
+            );
+          }
+        }
+
+        const validation = validateActionArgs(actionName, rawArgs);
 
         console.log(
           JSON.stringify({

@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Canonical Multimodal UI — Single-Source HTML Forms &amp; WebMCP Tools</title>
+    <title>Harbour Goods — Canonical Multimodal UI &amp; WebMCP Order Portal</title>
     <meta
       name="description"
-      content="Single declarative action schema generating both keyboard-accessible HTML/FormData controls and WebMCP JSON tool descriptors backed by one shared FNV-1a hashed reducer."
+      content="Harbour Goods self-service order return and support portal generating both accessible HTML forms and typed WebMCP tools from one ACTION_DEFINITIONS contract."
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -17,7 +17,7 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <a class="skip-link" href="#workspace">Skip to interactive workspace</a>
+    <a class="skip-link" href="#live-demo">Skip to Harbour Goods order portal</a>
 
     <header class="topbar">
       <div class="topbar-inner">
@@ -48,414 +48,406 @@
 
     <main class="page">
       <section class="hero">
-        <p class="kicker">CANONICAL MULTIMODAL SCHEMA · LAB EXPERIMENT</p>
-        <h1>One Action Schema, Two Native Interfaces</h1>
+        <p class="kicker">CANONICAL MULTIMODAL UI · REAL-WORLD RETURNS PORTAL</p>
+        <h1>One Action Spec, Two Native Order Interfaces</h1>
         <p class="lede">
-          Building one HTML form for people and a separate JSON tool schema for automated assistants guarantees they will drift apart. Here, every action is declared once in <code>ACTION_DEFINITIONS</code> (<code>public/lib/canonical-schema.js</code>) and rendered live into both keyboard-accessible <a href="https://developer.mozilla.org/en-US/docs/Web/API/FormData" target="_blank" rel="noopener noreferrer">HTML forms</a> and <a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP</a> JSON tools backed by one shared state reducer.
+          Maintaining a separate HTML returns form for customers and a hand-written JSON tool schema for automated assistants guarantees schema drift. On this <strong>Harbour Goods</strong> order portal, every refund, exchange, and parcel escalation is declared once in <code>ACTION_DEFINITIONS</code> (<code>public/lib/canonical-schema.js</code>) and projected live into both accessible <a href="https://developer.mozilla.org/en-US/docs/Web/API/FormData" target="_blank" rel="noopener noreferrer">HTML forms</a> and <a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP</a> tools backed by one shared reducer.
         </p>
       </section>
 
-      <section class="why-callout" aria-label="Why this matters, what it opens up, and how the tests work">
+      <section class="why-callout" aria-label="Why single-source schemas matter on real checkout and returns pages">
         <div class="why-callout-grid">
           <div class="why-callout-item">
             <span class="why-label">Why this matters</span>
             <p>
-              When a dropdown value, required field, or length limit changes in a UI form but not in the separate JSON tool definition, automated tool calls silently break or accept invalid data.
+              When a checkout or returns page renames <code>reason</code> to <code>returnReason</code> or adds a required <code>receiptPhotoId</code> without updating a separate agent tool contract, automated customer requests fail with <code>400 PARITY_DRIFT_ERROR</code>.
             </p>
           </div>
           <div class="why-callout-item">
             <span class="why-label">What this opens up</span>
             <p>
-              Single-schema HTML + <a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP</a> widgets: one contract drives <a href="https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA" target="_blank" rel="noopener noreferrer">ARIA</a>-labeled forms, <a href="https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Invoker_commands" target="_blank" rel="noopener noreferrer">Invoker Commands</a>, Draft 2020-12 <a href="https://json-schema.org/understanding-json-schema/reference/conditionals" target="_blank" rel="noopener noreferrer"><code>if/then</code> JSON Schema</a>, and server validation with identical outcomes.
+              Single-source HTML + <a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP</a> portals: one module generates <a href="https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA" target="_blank" rel="noopener noreferrer">ARIA</a>-wired forms with conditional fields, Draft 2020-12 <a href="https://json-schema.org/understanding-json-schema/reference/conditionals" target="_blank" rel="noopener noreferrer"><code>if/then</code> JSON Schema</a>, and edge validation with identical state transitions.
             </p>
           </div>
           <div class="why-callout-item">
-            <span class="why-label">How the tests work</span>
+            <span class="why-label">What to try</span>
             <p>
-              Click steps <strong>1–4</strong> below to run the exact same action as a human form submit and a WebMCP tool call, check that both <code>fnv1a64</code> state hashes match, test conditional <code>escalate_incident</code> rules, then flip <strong>Simulate Schema Drift</strong> to see how split schemas diverge.
+              Submit a return on the left or click any of the three <strong>AI Agent</strong> customer requests on the right to update <strong>Order #HG-4821</strong> live—then click <strong>Simulate Parity Drift (Break Sync)</strong> to trigger a real schema mismatch and restore both at once.
             </p>
           </div>
         </div>
       </section>
 
       <nav class="lab-jump-bar" aria-label="Quick section navigation">
-        <a class="jump-pill jump-pill-demo" href="#workspace">&#9654; Interactive Workbench</a>
-        <a class="jump-pill jump-pill-neutral" href="#inspector">Schema &amp; Wire Inspector</a>
-        <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; How This Is Set Up</a>
+        <a class="jump-pill jump-pill-demo" href="#live-demo">&#9654; Harbour Goods Portal</a>
+        <a class="jump-pill jump-pill-neutral" href="#under-the-hood">Schema &amp; Trace Drawer</a>
+        <a class="jump-pill jump-pill-code" href="#developer-code">&lt;/&gt; Architecture &amp; Setup</a>
       </nav>
 
-      <div id="live-demo" class="live-demo-anchor" tabindex="-1"></div>
-
-      <section class="try-strip" aria-label="Guided verification actions">
-        <div class="try-header">
-          <div>
-            <h2>Things To Try (Step-by-Step Parity Tests)</h2>
-            <p class="muted">
-              Click steps 1 through 4 in order to verify that human form input and WebMCP JSON calls produce identical state hashes and identical errors—then toggle Schema Drift to break parity on purpose.
-            </p>
-          </div>
-          <div class="try-meta">
-            <button
-              type="button"
-              class="btn btn-secondary"
-              id="drift-toggle-btn"
-              aria-pressed="false"
-              title="Intentionally diverge DOM form enum/constraints from the canonical WebMCP/Edge schema"
-            >
-              Simulate Schema Drift: Off
-            </button>
-            <button
-              type="button"
-              class="btn btn-secondary"
-              id="sync-tool-to-dom-btn"
-              title="Copy DOM Track state to Tool Track without incrementing verified parity matches"
-            >
-              Sync Tracks
-            </button>
-            <button
-              type="button"
-              class="btn btn-secondary"
-              commandfor="reset-board-dialog"
-              command="show-modal"
-            >
-              Reset Board
-            </button>
-          </div>
-        </div>
-        <div class="try-buttons">
-          <button type="button" class="btn btn-try" id="try-human-submit">
-            <span class="try-step">1</span>
-            <span class="try-text">Submit Form as Human</span>
-          </button>
-          <button type="button" class="btn btn-try" id="try-webmcp-invoke">
-            <span class="try-step">2</span>
-            <span class="try-text">Invoke Same Action via JSON WebMCP</span>
-          </button>
-          <button type="button" class="btn btn-try btn-try-danger" id="try-validation-error">
-            <span class="try-step">3</span>
-            <span class="try-text">Trigger Whitespace &amp; Schema Error</span>
-          </button>
-          <button type="button" class="btn btn-try btn-try-danger" id="try-conditional-falsify">
-            <span class="try-step">4</span>
-            <span class="try-text">Probe Conditional Falsification (escalate_incident)</span>
-          </button>
-        </div>
-      </section>
-
-      <section id="workspace" class="workspace" aria-label="Dual modality interactive workspace">
-        <!-- Compact sticky Parity Counter bar pinned at top of #workspace (especially useful in embed mode) -->
-        <div class="sticky-parity-bar is-matched" id="sticky-parity-bar" aria-live="polite">
-          <div class="sticky-parity-hashes">
-            <span class="sticky-parity-tag">DOM</span>
-            <code id="sticky-dom-hash">fnv1a64:0000000000000000</code>
-            <strong id="sticky-hash-eq" aria-label="equals">===</strong>
-            <span class="sticky-parity-tag">TOOL</span>
-            <code id="sticky-tool-hash">fnv1a64:0000000000000000</code>
-          </div>
-          <div class="sticky-parity-meta">
-            <span class="parity-badge" id="sticky-parity-status">INITIAL PARITY (SEED)</span>
-            <span class="sticky-drift-pill" id="sticky-drift-pill" hidden>DRIFT ACTIVE</span>
-          </div>
-        </div>
-
-        <!-- Left Pane: Human UI Forms + Live Task Board -->
-        <section class="pane pane-human" aria-labelledby="human-pane-heading">
-          <div class="pane-header">
-            <div>
-              <p class="pane-kicker pane-kicker-human">MODALITY A · HUMAN UI</p>
-              <h2 id="human-pane-heading">Generated HTML Forms &amp; Task Board</h2>
-              <p class="muted">Every input, label, and validation rule below is generated directly from <code>ACTION_DEFINITIONS</code>.</p>
+      <!-- Live Interactive Order Return Portal + WebMCP Comparator + Under-the-Hood + Glossary -->
+      <section id="live-demo" class="live-demo-shell" tabindex="-1" aria-label="Harbour Goods self-service order return portal">
+        <!-- Real Product Order Card at Top of #live-demo -->
+        <article class="order-card" id="order-portal-card" aria-labelledby="order-heading">
+          <header class="order-brand-bar">
+            <div class="brand-lockup">
+              <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+                  <path d="M3 16c2.2 0 2.8-1.5 5-1.5s2.8 1.5 5 1.5 2.8-1.5 5-1.5 2.3.8 3 1.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                  <path d="M5 12.5 12 4l7 8.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M12 4v8.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+              </span>
+              <div>
+                <p class="brand-name">Harbour Goods</p>
+                <p class="brand-sub">Self-Service Order Return &amp; Support Portal</p>
+              </div>
             </div>
-            <div class="pane-actions">
+
+            <div class="order-header-actions">
+              <span class="order-status-badge tone-delivered" id="order-status-badge" aria-live="polite">
+                Delivered
+              </span>
               <button
                 type="button"
-                class="btn btn-ghost"
-                id="schema-popover-trigger"
-                commandfor="schema-popover"
-                command="toggle-popover"
-                aria-expanded="false"
-                aria-controls="schema-popover"
+                class="btn btn-secondary btn-sm"
+                id="open-reset-dialog-btn"
+                commandfor="reset-order-dialog"
+                command="show-modal"
               >
-                Action Schema Rules
+                Reset Order
               </button>
             </div>
-          </div>
+          </header>
 
-          <!-- Popover controlled declaratively via Invoker Command -->
-          <div id="schema-popover" popover class="schema-popover">
-            <div class="popover-header">
-              <h3>Active Action Schema Metadata</h3>
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                commandfor="schema-popover"
-                command="hide-popover"
-              >
-                Close
-              </button>
+          <div class="order-meta-strip">
+            <div class="order-title-group">
+              <h2 id="order-heading">Order #HG-4821</h2>
+              <span class="order-delivered-tag" id="order-delivered-tag">Delivered 3 days ago</span>
             </div>
-            <p id="popover-action-desc" class="muted"></p>
-            <dl class="popover-meta" id="popover-action-meta"></dl>
-          </div>
-
-          <div
-            class="action-tabs"
-            role="tablist"
-            aria-label="Select human form action"
-            id="human-action-tabs"
-          ></div>
-
-          <div class="invoker-hint" id="invoker-support-pill"></div>
-
-          <div id="drift-warning-banner" class="drift-banner" role="alert" hidden>
-            <div>
-              <strong>Schema Drift Mode Active (DOM Diverged):</strong>
-              The HTML form now exposes UI-only enum <code>"urgent"</code> and relaxed <code>minlength="1"</code>
-              without updating the canonical WebMCP / Edge schema.
+            <div class="order-logistics">
+              <span>Royal Mail Tracked 24</span>
+              <span aria-hidden="true">·</span>
+              <span>Bristol, UK</span>
+              <span aria-hidden="true">·</span>
+              <span>Order Total: <strong>£183.00</strong></span>
             </div>
-            <button type="button" class="btn btn-sm btn-drift-action" id="btn-submit-drifted-urgent">
-              Submit Drifted priority="urgent"
-            </button>
           </div>
 
-          <div class="native-parity-strip" id="native-parity-strip" aria-live="polite">
-            Native HTML5 <code>form.checkValidity()</code> vs <code>validateActionArgs()</code>: waiting for input.
+          <div class="order-resolution-banner tone-delivered" id="order-resolution-banner" aria-live="polite">
+            <div class="resolution-copy">
+              <strong id="order-resolution-lead">Eligible for 30-day self-service returns &amp; exchanges</strong>
+              <p id="order-resolution-text">
+                Delivered 3 days ago via Royal Mail Tracked 24. Eligible for 30-day self-service refunds, free size exchanges, and carrier escalations.
+              </p>
+            </div>
+            <div class="resolution-telemetry">
+              <span class="driver-pill" id="last-driver-pill">Seed State</span>
+              <code class="compact-hash" id="order-live-hash">fnv1a64:0000000000000000</code>
+            </div>
           </div>
 
-          <!-- Target element for custom Invoker Commands (--select-action, --target-task, --reset-form) -->
-          <div id="human-form-stage" class="form-stage" aria-live="polite"></div>
+          <div class="table-wrap">
+            <table class="order-items-table" aria-label="Items in order HG-4821">
+              <thead>
+                <tr>
+                  <th scope="col">Product</th>
+                  <th scope="col">SKU &amp; Variant</th>
+                  <th scope="col">Qty</th>
+                  <th scope="col">Price</th>
+                  <th scope="col">Status</th>
+                </tr>
+              </thead>
+              <tbody id="order-items-tbody"></tbody>
+            </table>
+          </div>
 
-          <div class="board-section">
-            <div class="board-header">
-              <h3>Live Task Board</h3>
-              <div class="board-counters">
-                <span class="stat-chip" id="active-task-count">0 active</span>
-                <span class="stat-chip" id="archived-task-count">0 archived</span>
+          <div class="order-tickets-bar" id="order-tickets-bar" hidden>
+            <span class="tickets-label">Active Support Tickets</span>
+            <ul class="ticket-chips" id="order-tickets-list"></ul>
+          </div>
+        </article>
+
+        <!-- Side-by-Side Portal Workspace: Human Self-Service Form vs. AI Agent WebMCP Comparator -->
+        <div id="workspace" class="workspace" aria-label="Human self-service form and AI agent WebMCP comparator">
+          <!-- Left Pane: Human-Friendly Self-Service Action Tabs & Dynamic Form -->
+          <section class="pane pane-human" aria-labelledby="human-pane-heading">
+            <div class="pane-header">
+              <div>
+                <p class="pane-kicker pane-kicker-human">MODALITY A · HUMAN SELF-SERVICE UI</p>
+                <h2 id="human-pane-heading">Customer Action Form</h2>
+                <p class="muted">
+                  Rendered live from <code>ACTION_DEFINITIONS</code>—conditional fields appear only when relevant.
+                </p>
+              </div>
+              <div class="pane-actions">
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  id="schema-popover-trigger"
+                  commandfor="schema-popover"
+                  command="toggle-popover"
+                  aria-expanded="false"
+                  aria-controls="schema-popover"
+                >
+                  Schema Rules
+                </button>
               </div>
             </div>
-            <ul class="task-list" id="task-board-list" aria-live="polite"></ul>
-          </div>
-        </section>
 
-        <!-- Right Pane: Headless WebMCP Tool Console + State Parity Counter -->
-        <section class="pane pane-webmcp" aria-labelledby="webmcp-pane-heading">
-          <div class="pane-header">
-            <div>
-              <p class="pane-kicker pane-kicker-webmcp">MODALITY B · MACHINE TOOL API</p>
-              <h2 id="webmcp-pane-heading">Headless WebMCP Tool Console</h2>
-              <p class="muted">Calls the exact same five actions via JSON and compares its state hash against the HTML form track.</p>
-            </div>
-            <span class="status-pill" id="webmcp-runtime-pill">Checking WebMCP…</span>
-          </div>
-
-          <div class="parity-card" id="parity-card" aria-live="polite">
-            <div class="parity-top">
-              <span class="parity-label">State Parity Counter</span>
-              <span class="parity-badge" id="parity-status-badge">INITIALIZED</span>
-            </div>
-            <div class="hash-grid">
-              <div class="hash-box">
-                <span class="hash-title">DOM State Hash</span>
-                <code class="hash-value" id="dom-state-hash">fnv1a64:0000000000000000</code>
+            <!-- Popover controlled declaratively via Invoker Command -->
+            <div id="schema-popover" popover class="schema-popover">
+              <div class="popover-header">
+                <h3>Active Action Schema Metadata</h3>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  commandfor="schema-popover"
+                  command="hide-popover"
+                >
+                  Close
+                </button>
               </div>
-              <div class="hash-eq" id="hash-equality-symbol" aria-label="equals">===</div>
-              <div class="hash-box">
-                <span class="hash-title">Tool State Hash</span>
-                <code class="hash-value" id="tool-state-hash">fnv1a64:0000000000000000</code>
-              </div>
-            </div>
-            <div class="parity-stats">
-              <span>DOM mutations: <strong id="dom-action-count">0</strong></span>
-              <span>WebMCP calls: <strong id="tool-action-count">0</strong></span>
-              <span>Verified matches: <strong id="parity-match-count">0</strong></span>
-              <span>Rejection parity: <strong id="rejection-parity-status">n/a</strong></span>
-            </div>
-          </div>
-
-          <div class="webmcp-console">
-            <div class="console-row">
-              <div class="field-group">
-                <label for="webmcp-tool-select">Registered WebMCP Tool</label>
-                <select id="webmcp-tool-select"></select>
-              </div>
-              <div class="tool-annotations" id="webmcp-tool-annotations"></div>
+              <p id="popover-action-desc" class="muted"></p>
+              <dl class="popover-meta" id="popover-action-meta"></dl>
             </div>
 
-            <div class="field-group">
-              <div class="editor-label-row">
-                <label for="webmcp-args-editor">Tool Input Arguments (JSON)</label>
-                <div class="editor-quick-btns">
-                  <button type="button" class="btn btn-ghost btn-sm" id="load-tool-example-btn">
-                    Load Example
+            <div
+              class="action-tabs"
+              role="tablist"
+              aria-label="Choose a self-service order action"
+              id="human-action-tabs"
+            ></div>
+
+            <div id="drift-warning-banner" class="drift-banner" role="alert" hidden>
+              <div>
+                <strong>UI Form Drifted to v2 (Decoupled from WebMCP):</strong>
+                <span id="drift-banner-detail">
+                  UI form renamed <code>reason</code> to <code>returnReason</code> and requires <code>receiptPhotoId</code> unconditionally while the agent tool still sends old fields.
+                </span>
+              </div>
+            </div>
+
+            <!-- Target element for custom Invoker Commands (--select-action, --reset-form) -->
+            <div id="human-form-stage" class="form-stage" aria-live="polite"></div>
+
+            <div class="form-footer-telemetry">
+              <div class="native-parity-strip" id="native-parity-strip" aria-live="polite">
+                Native HTML5 <code>form.checkValidity()</code> vs <code>validateActionArgs()</code>: ready.
+              </div>
+              <div class="invoker-hint" id="invoker-support-pill"></div>
+            </div>
+          </section>
+
+          <!-- Right Pane: AI Agent Driving This Page (WebMCP) + Parity Drift Toggle -->
+          <section class="pane pane-webmcp" aria-labelledby="webmcp-pane-heading">
+            <div class="pane-header">
+              <div>
+                <p class="pane-kicker pane-kicker-webmcp">MODALITY B · WEBMCP AGENT COMPARATOR</p>
+                <h2 id="webmcp-pane-heading">AI Agent Driving This Page (WebMCP)</h2>
+                <p class="muted">
+                  Invokes the live registered WebMCP tool against the exact same reducer and updates Order #HG-4821.
+                </p>
+              </div>
+              <span class="status-pill" id="webmcp-runtime-pill">Checking WebMCP…</span>
+            </div>
+
+            <!-- Parity Drift Toggle Card -->
+            <div class="drift-control-card" id="parity-drift-card">
+              <div class="drift-control-head">
+                <div class="drift-control-copy">
+                  <span class="drift-status-dot is-synced" id="drift-status-dot" aria-hidden="true"></span>
+                  <div>
+                    <strong id="drift-status-title">Single-Source Spec Active (Synced)</strong>
+                    <p class="muted" id="drift-status-desc">
+                      HTML form inputs and WebMCP tool schemas are derived from one <code>ACTION_DEFINITIONS</code> map.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-drift-toggle"
+                  id="drift-toggle-btn"
+                  aria-pressed="false"
+                >
+                  Simulate Parity Drift (Break Sync)
+                </button>
+              </div>
+
+              <div class="drift-diff-box" id="drift-diff-box" hidden>
+                <p class="drift-diff-title">Simulated Production Bug: Decoupled UI v2 vs. Stale Agent Tool v1</p>
+                <div class="drift-diff-grid">
+                  <div class="drift-diff-col">
+                    <span class="drift-diff-tag drift-tag-ui">UI Form v2 (Updated)</span>
+                    <code id="drift-ui-spec">returnReason + required receiptPhotoId</code>
+                  </div>
+                  <div class="drift-diff-col">
+                    <span class="drift-diff-tag drift-tag-agent">WebMCP Tool v1 (Stale)</span>
+                    <code id="drift-agent-spec">reason (old key) — returns 400 PARITY_DRIFT_ERROR</code>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3 One-Click Customer Agent Requests -->
+            <div class="agent-presets-block">
+              <div class="agent-presets-head">
+                <h3>One-Click Customer Agent Requests</h3>
+                <span class="muted">Calls <code>navigator.modelContext.executeTool()</code></span>
+              </div>
+              <div class="agent-preset-list" id="agent-preset-list"></div>
+            </div>
+
+            <!-- Live Agent Execution Result & Parity Status -->
+            <div class="agent-result-card" id="agent-result-card" aria-live="polite">
+              <div class="agent-result-head">
+                <span class="agent-result-label" id="agent-result-label">Last WebMCP Tool Invocation</span>
+                <span class="agent-http-badge" id="agent-http-badge">IDLE</span>
+              </div>
+              <p class="agent-result-summary" id="agent-result-summary">
+                Click any customer request above to invoke the registered WebMCP tool and update Order #HG-4821 live.
+              </p>
+              <pre class="code-view agent-payload-view" tabindex="0"><code id="agent-payload-code" data-lang="json">// Waiting for a WebMCP tool call…</code></pre>
+            </div>
+
+            <!-- Collapsible Manual JSON Tool Console for Power Users -->
+            <details class="manual-console-details">
+              <summary>Manual WebMCP JSON Console &amp; Edge POST /api/validate-action</summary>
+              <div class="webmcp-console">
+                <div class="console-row">
+                  <div class="field-group">
+                    <label for="webmcp-tool-select">Registered WebMCP Tool</label>
+                    <select id="webmcp-tool-select"></select>
+                  </div>
+                  <div class="tool-annotations" id="webmcp-tool-annotations"></div>
+                </div>
+
+                <div class="field-group">
+                  <div class="editor-label-row">
+                    <label for="webmcp-args-editor">Tool Input Arguments (JSON)</label>
+                    <div class="editor-quick-btns">
+                      <button type="button" class="btn btn-ghost btn-sm" id="load-tool-example-btn">
+                        Load Example
+                      </button>
+                      <button type="button" class="btn btn-ghost btn-sm" id="copy-form-to-json-btn">
+                        Copy from Active Form
+                      </button>
+                    </div>
+                  </div>
+                  <textarea
+                    id="webmcp-args-editor"
+                    class="json-editor"
+                    rows="6"
+                    spellcheck="false"
+                    aria-describedby="webmcp-editor-hint"
+                  ></textarea>
+                  <span id="webmcp-editor-hint" class="field-hint">
+                    Validated by the exact same <code>validateActionArgs()</code> contract used by the HTML form.
+                  </span>
+                </div>
+
+                <div id="webmcp-error-box" class="error-summary" role="alert" hidden></div>
+
+                <div class="console-actions">
+                  <button type="button" class="btn btn-primary btn-webmcp" id="webmcp-execute-btn">
+                    Execute via WebMCP
                   </button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="copy-form-to-json-btn">
-                    Copy from Active Form
+                  <button type="button" class="btn btn-secondary" id="edge-validate-btn">
+                    Verify via Edge POST /api/validate-action
                   </button>
                 </div>
               </div>
-              <textarea
-                id="webmcp-args-editor"
-                class="json-editor"
-                rows="6"
-                spellcheck="false"
-                aria-describedby="webmcp-editor-hint"
-              ></textarea>
-              <span id="webmcp-editor-hint" class="field-hint">
-                Validated against the identical <code>validateActionArgs()</code> contract used by HTML forms. Edge
-                verification tests against the stateless seed state <code>createInitialState()</code>.
-              </span>
+            </details>
+          </section>
+        </div>
+
+        <!-- Collapsible Under-the-Hood Drawer -->
+        <details id="under-the-hood" class="under-the-hood-drawer">
+          <summary>
+            <span class="drawer-summary-title">Under the hood: Canonical ACTION_DEFINITIONS Schema, Reducer Hash &amp; Trace</span>
+            <span class="drawer-summary-pill" id="drawer-parity-pill">PARITY SYNCED</span>
+          </summary>
+
+          <div class="drawer-body">
+            <!-- State Hash Parity Proof Card -->
+            <div class="parity-card is-matched" id="parity-card" aria-live="polite">
+              <div class="parity-top">
+                <span class="parity-label">Deterministic Reducer State Hash Parity (FNV-1a 64-bit)</span>
+                <span class="parity-badge" id="parity-status-badge">INITIAL PARITY (SEED)</span>
+              </div>
+              <div class="hash-grid">
+                <div class="hash-box">
+                  <span class="hash-title">Human FormData Path Hash</span>
+                  <code class="hash-value" id="dom-state-hash">fnv1a64:0000000000000000</code>
+                </div>
+                <div class="hash-eq" id="hash-equality-symbol" aria-label="equals">===</div>
+                <div class="hash-box">
+                  <span class="hash-title">WebMCP JSON Tool Path Hash</span>
+                  <code class="hash-value" id="tool-state-hash">fnv1a64:0000000000000000</code>
+                </div>
+              </div>
+              <div class="parity-stats">
+                <span>Human form runs: <strong id="dom-action-count">0</strong></span>
+                <span>WebMCP agent runs: <strong id="tool-action-count">0</strong></span>
+                <span>Verified hash matches: <strong id="parity-match-count">0</strong></span>
+                <span>Drift / Rejection status: <strong id="rejection-parity-status">synced</strong></span>
+              </div>
             </div>
 
-            <div id="webmcp-error-box" class="error-summary" role="alert" hidden></div>
+            <!-- Action Trace Feed -->
+            <div class="trace-section">
+              <div class="trace-header">
+                <h3>Action Trace Feed</h3>
+                <span class="muted" id="trace-count">0 events</span>
+              </div>
+              <ol class="trace-feed" id="trace-feed" aria-live="polite"></ol>
+            </div>
 
-            <div class="console-actions">
-              <button type="button" class="btn btn-primary btn-webmcp" id="webmcp-execute-btn">
-                Execute via WebMCP
-              </button>
-              <button type="button" class="btn btn-secondary" id="edge-validate-btn">
-                Verify via Edge POST /api/validate-action
-              </button>
+            <!-- Raw Schema, Generated DOM & HTTP Wire Inspectors -->
+            <div id="inspector" class="inspector-inner">
+              <details class="wire-details" name="wire" open>
+                <summary>Derived WebMCP Tools &amp; Draft 2020-12 JSON Schema (GET /api/schema)</summary>
+                <pre class="code-view" tabindex="0"><code id="wire-schema-view" data-lang="json"></code></pre>
+              </details>
+
+              <details class="wire-details" name="wire">
+                <summary>Generated Declarative &lt;form&gt; Markup &amp; Live Order State Snapshot</summary>
+                <pre class="code-view" tabindex="0"><code id="wire-dom-snapshot-view" data-lang="js"></code></pre>
+              </details>
+
+              <details class="wire-details" name="wire">
+                <summary>Edge Worker HTTP Wire Log (GET /api/schema &amp; POST /api/validate-action)</summary>
+                <pre class="code-view" tabindex="0"><code id="wire-http-log-view" data-lang="wire"></code></pre>
+              </details>
+
+              <details class="wire-details" name="wire">
+                <summary>Live Canonical ACTION_DEFINITIONS Source Snapshot</summary>
+                <pre class="code-view" tabindex="0"><code id="blueprint-schema-source" data-lang="json">Loading live canonical schema from ACTION_DEFINITIONS...</code></pre>
+              </details>
             </div>
           </div>
-
-          <div class="trace-section">
-            <div class="trace-header">
-              <h3>Action Trace Feed</h3>
-              <span class="muted" id="trace-count">0 events</span>
-            </div>
-            <ol class="trace-feed" id="trace-feed" aria-live="polite"></ol>
-          </div>
-        </section>
-      </section>
-
-      <!-- Dark Code & HTTP Wire Inspector -->
-      <section id="inspector" class="inspector-section" aria-labelledby="inspector-heading">
-        <div class="inspector-title-row">
-          <h2 id="inspector-heading">Live Schema, Generated DOM &amp; HTTP Wire Inspector</h2>
-          <span class="badge-mono">Zero-duplication single source</span>
-        </div>
-
-        <details class="wire-details" name="wire" open>
-          <summary>Derived WebMCP Tools &amp; Draft 2020-12 JSON Schema (GET /api/schema)</summary>
-          <pre class="code-view" tabindex="0"><code id="wire-schema-view" data-lang="json"></code></pre>
         </details>
 
-        <details class="wire-details" name="wire">
-          <summary>Generated Declarative &lt;form&gt; Markup &amp; Dual-Track State Snapshot</summary>
-          <pre class="code-view" tabindex="0"><code id="wire-dom-snapshot-view" data-lang="js"></code></pre>
-        </details>
-
-        <details class="wire-details" name="wire">
-          <summary>Edge Worker HTTP Wire Log (GET /api/schema &amp; POST /api/validate-action)</summary>
-          <pre class="code-view" tabindex="0"><code id="wire-http-log-view" data-lang="wire"></code></pre>
+        <!-- Collapsible Glossary Panel inside #live-demo -->
+        <details class="glossary-panel">
+          <summary>Key terms &amp; further reading</summary>
+          <dl class="glossary-list">
+            <dt><a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP &#8599;</a></dt>
+            <dd>A web proposal allowing pages to expose structured tools via HTML attributes (<code>toolname</code>) or <code>navigator.modelContext.registerTool()</code>.</dd>
+            <dt><a href="https://json-schema.org/understanding-json-schema/reference/conditionals" target="_blank" rel="noopener noreferrer">JSON Schema (Draft 2020-12 &amp; if/then) &#8599;</a></dt>
+            <dd>A machine-readable contract defining field types, enums, regex patterns, and conditional requirements such as mandatory damage notes and photo references when <code>reason === "damaged"</code>.</dd>
+            <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/FormData" target="_blank" rel="noopener noreferrer">FormData &amp; Constraint Validation &#8599;</a></dt>
+            <dd>Standard browser APIs for reading submitted form fields and running built-in <code>form.checkValidity()</code> checks before invoking the shared reducer.</dd>
+            <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Invoker_commands" target="_blank" rel="noopener noreferrer">Invoker Commands (commandfor / command) &#8599;</a></dt>
+            <dd>Declarative HTML button attributes that toggle popovers, open <code>&lt;dialog&gt;</code> modals, and dispatch custom commands without ad hoc click glue.</dd>
+            <dt><a href="https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA" target="_blank" rel="noopener noreferrer">ARIA Accessibility Tree &#8599;</a></dt>
+            <dd>Semantic roles, labels, and live-region attributes (<code>aria-describedby</code>, <code>aria-invalid</code>, <code>role="tablist"</code>) keeping generated controls usable via keyboard and screen readers.</dd>
+            <dt><a href="https://en.wikipedia.org/wiki/Fowler%E2%80%93Noll%E2%80%93Vo_hash_function" target="_blank" rel="noopener noreferrer">FNV-1a 64-bit State Hash &#8599;</a></dt>
+            <dd>A fast, deterministic fingerprint computed over canonical JSON order state to prove the HTML FormData path and WebMCP JSON path produce identical state.</dd>
+          </dl>
         </details>
       </section>
 
-      <section id="developer-code" class="dev-blueprint" aria-label="How this single-source pattern is set up">
-        <div class="blueprint-header">
-          <span class="blueprint-eyebrow">How This Is Set Up</span>
-          <h2>Single-Source Schema Architecture</h2>
-          <p class="blueprint-intro">
-            Each state transition is defined once in <code>ACTION_DEFINITIONS</code>
-            (<code>public/lib/canonical-schema.js</code>). The browser runtime and Cloudflare Worker both import the
-            exact same module to build semantic HTML forms, Draft 2020-12 JSON Schema, WebMCP tool descriptors, and
-            stateless edge validation.
-          </p>
-          <div class="blueprint-files" aria-label="Implementation source files">
-            <span class="blueprint-files-label">Source files:</span>
-            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
-            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/lib/canonical-schema.js" target="_blank" rel="noopener noreferrer">public/lib/canonical-schema.js</a>
-            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
-            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
-          </div>
-        </div>
-        <div class="blueprint-compare">
-          <div class="blueprint-col">
-            <span class="blueprint-col-label blueprint-label-today">Split definitions (drift risk)</span>
-            <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Separate form markup, UI validator, and tool schema diverge over time
-function TaskForm() {
-  return createEl("form", { onSubmit: validateHumanForm }, [titleInput, prioritySelect]);
-}
-
-const toolSchema = {
-  name: "add_item",
-  parameters: {
-    type: "object",
-    properties: { title: { type: "string" }, priority: { type: "string" } },
-    required: ["title", "priority"], // Must be edited manually when form fields change
-  },
-  execute: (args) =&gt; legacyRestCall(args), // Parallel validator and state mutator
-};</code></pre>
-          </div>
-          <div class="blueprint-col">
-            <span class="blueprint-col-label blueprint-label-future">Single-source declaration (this lab)</span>
-            <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// public/lib/canonical-schema.js — shared by DOM forms, WebMCP tools, and Worker API
-export const ACTION_DEFINITIONS = Object.freeze({
-  add_item: Object.freeze({
-    name: "add_item",
-    toolautosubmit: true,
-    annotations: Object.freeze({ readOnlyHint: false, destructiveHint: false, idempotentHint: false }),
-    fields: Object.freeze([
-      Object.freeze({ name: "title", label: "Task Title", type: "string", required: true, minLength: 3, maxLength: 120 }),
-      Object.freeze({ name: "priority", label: "Priority", type: "string", required: true, enum: ["low", "medium", "high", "critical"] }),
-      Object.freeze({ name: "owner", label: "Owner Handle", type: "string", required: true, minLength: 2, maxLength: 32, default: "unassigned" }),
-    ]),
-  }),
-});
-// Runtime generates &lt;form toolname="add_item"&gt; and registers WebMCP tools from this map</code></pre>
-          </div>
-        </div>
-        <details class="blueprint-details blueprint-setup">
-          <summary>Complete Page Setup: Live Canonical Schema Source &amp; Runtime Wiring</summary>
-          <p class="blueprint-setup-note">
-            Rendered dynamically at runtime directly from <code>ACTION_DEFINITIONS</code> and
-            <code>deriveJsonSchema()</code> in <code>public/lib/canonical-schema.js</code> — zero hardcoded schema copies
-            in HTML.
-          </p>
-          <pre class="code-view blueprint-code" tabindex="0"><code id="blueprint-schema-source" data-lang="json">Loading live canonical schema from ACTION_DEFINITIONS...</code></pre>
-        </details>
-        <details class="blueprint-details">
-          <summary>Browser + Edge Parity Contract (FormData Coercion, WebMCP Fallback &amp; FNV-1a Hashing)</summary>
-          <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// public/app.js + src/worker.ts — shared reducer, FNV-1a parity hash, and WebMCP fallback
-for (const field of action.fields) {
-  input.setAttribute("aria-describedby", hintId);
-  input.setAttribute("toolparamdescription", field.description);
-}
-for (const toolMeta of deriveWebMcpTools()) {
-  const tool = { ...toolMeta, execute: (args) =&gt; handleWebMcpExecution(toolMeta.name, args) };
-  nativeContext?.registerTool?.(tool, { signal: appState.toolAbortController.signal });
-}
-// Human FormData and JSON tool payloads pass through coerceFormData() -&gt; executeAction()
-const outcome = executeAction(state, actionName, coerceFormData(actionName, formData));
-// hashState(outcome.state) returns fnv1a64:&lt;16-hex&gt; parity across client &amp; POST /api/validate-action</code></pre>
-        </details>
-        <div class="blueprint-shifts">
-          <div class="blueprint-shift-card">
-            <span class="blueprint-shift-label">Eliminated duplication</span>
-            <p>
-              Separate form validators, hand-maintained JSON Schema copies for automated tool callers, and mismatched
-              client/server input rules are replaced by one shared module.
-            </p>
-          </div>
-          <div class="blueprint-shift-card">
-            <span class="blueprint-shift-label">Explicit wire contract</span>
-            <p>
-              Declarative HTML tool attributes (<code>toolname</code>, <code>tooldescription</code>,
-              <code>toolparamdescription</code>, <code>toolautosubmit</code>), tool annotations, and deterministic
-              <code>fnv1a64</code> hashes make state equivalence testable.
-            </p>
-          </div>
-          <div class="blueprint-shift-card">
-            <span class="blueprint-shift-label">Platform gaps remaining</span>
-            <p>
-              Native <code>navigator.modelContext.registerTool()</code> and Invoker Commands
-              (<code>commandfor</code>/<code>command</code>) remain behind preview flags or partial support, requiring
-              a feature-detected <code>CommandEvent</code> and registry fallback in <code>public/app.js</code>.
-            </p>
-          </div>
-        </div>
-      </section>
-
+      <!-- Architecture Diagram -->
       <section class="diagram-panel" aria-label="Single-source runtime flow diagram">
         <div class="panel-header">
           <h2>Runtime Boundary &amp; Parity Flow</h2>
@@ -465,13 +457,13 @@ const outcome = executeAction(state, actionName, coerceFormData(actionName, form
           <div class="arch-head">
             <span class="arch-kicker">Architecture</span>
             <span id="arch-title" class="arch-heading">
-              Single-source schema projection into HTML forms, WebMCP tools &amp; shared FNV-1a reducer
+              One Harbour Goods action contract projected into HTML forms, WebMCP tools &amp; shared order reducer
             </span>
           </div>
 
           <div class="arch-origin-zone">
             <div class="arch-zone-label">
-              Shared Module Boundary · Imported identically by Browser DOM, WebMCP Registry &amp; Edge Worker
+              Shared Module Boundary · Imported identically by Browser Portal, WebMCP Registry &amp; Edge Worker
             </div>
             <div class="arch-flow">
               <section class="arch-node arch-node-source" aria-label="Single canonical schema">
@@ -480,11 +472,11 @@ const outcome = executeAction(state, actionName, coerceFormData(actionName, form
                   <code>ACTION_DEFINITIONS</code> <code class="arch-inline-file">public/lib/canonical-schema.js</code>
                 </h3>
                 <code class="arch-code-pill">
-                  add_item · update_priority · assign_owner · archive_completed · escalate_incident
+                  request_refund · exchange_size · report_delivery_issue
                 </code>
                 <ul class="arch-bullets">
-                  <li>Anchored regex patterns (<code>anchorPattern()</code>) + integer bounds + <code>if/then</code> rules</li>
-                  <li>Zero separate UI validator or duplicate JSON Schema file</li>
+                  <li>Conditional <code>if/then</code> rules + <code>visibleWhen</code> UI guards + anchored regex</li>
+                  <li>Zero separate UI validator or hand-maintained agent tool JSON copy</li>
                 </ul>
               </section>
 
@@ -497,22 +489,22 @@ const outcome = executeAction(state, actionName, coerceFormData(actionName, form
 
               <div class="arch-outcomes" aria-label="Dual modality surfaces">
                 <section class="arch-node arch-node-human" aria-label="Human HTML forms modality">
-                  <span class="arch-status arch-status-human">Modality A · Human DOM</span>
+                  <span class="arch-status arch-status-human">Modality A · Customer Form</span>
                   <h3 class="arch-node-title">Semantic HTML Forms</h3>
                   <code class="arch-code-pill">&lt;form toolname="..."&gt; + ARIA + commandfor</code>
                   <ul class="arch-bullets">
+                    <li>Shows <code>damageNote</code> &amp; <code>receiptPhotoId</code> only when <code>reason === "damaged"</code></li>
                     <li><code>SubmitEvent</code> → <code>new FormData(form)</code> → <code>coerceFormData()</code></li>
-                    <li>Compares native <code>form.checkValidity()</code> against <code>validateActionArgs()</code></li>
                   </ul>
                 </section>
 
                 <section class="arch-node arch-node-webmcp" aria-label="Machine WebMCP modality">
-                  <span class="arch-status arch-status-webmcp">Modality B · WebMCP JSON</span>
-                  <h3 class="arch-node-title">WebMCP Tool Descriptors</h3>
+                  <span class="arch-status arch-status-webmcp">Modality B · WebMCP Agent</span>
+                  <h3 class="arch-node-title">Typed WebMCP Tools</h3>
                   <code class="arch-code-pill">deriveJsonSchema() + deriveWebMcpTools()</code>
                   <ul class="arch-bullets">
-                    <li><code>registerTool()</code> + polyfill <code>listTools()</code> / <code>executeTool()</code></li>
-                    <li>Structured JSON arguments execute through identical validation rules</li>
+                    <li><code>navigator.modelContext.registerTool()</code> + polyfill <code>executeTool()</code></li>
+                    <li>One-click customer requests invoke the identical validated contract</li>
                   </ul>
                 </section>
               </div>
@@ -526,12 +518,12 @@ const outcome = executeAction(state, actionName, coerceFormData(actionName, form
 
               <section class="arch-node arch-node-reducer" aria-label="Shared reducer and hash parity">
                 <span class="arch-status arch-status-allow">Parity Guarantee</span>
-                <h3 class="arch-node-title">Shared Reducer &amp; 64-bit FNV-1a Hash</h3>
+                <h3 class="arch-node-title">Shared Order Reducer &amp; FNV-1a Hash</h3>
                 <code class="arch-code-pill arch-code-allow">
                   validateActionArgs() → reduceState() → hashState()
                 </code>
                 <p class="arch-footnote">
-                  <code>hashState(domState) === hashState(toolState)</code> unless Schema Drift Mode mutates DOM-only constraints.
+                  Updates Order <code>#HG-4821</code> identically across both tracks unless Parity Drift breaks sync (<code>400 PARITY_DRIFT_ERROR</code>).
                 </p>
               </section>
             </div>
@@ -543,48 +535,113 @@ const outcome = executeAction(state, actionName, coerceFormData(actionName, form
               <span class="arch-worker-badge">Network Edge</span>
             </div>
             <p class="arch-worker-desc">
-              Serves static assets (<code>GET</code>/<code>HEAD</code>), <code>GET</code>/<code>HEAD /api/schema</code>, and stateless <code>POST /api/validate-action</code> importing the identical <code>canonical-schema.js</code> module.
+              Serves static assets (<code>GET</code>/<code>HEAD</code>), <code>GET</code>/<code>HEAD /api/schema</code>, and stateless <code>POST /api/validate-action</code> (returning <code>200</code>, <code>422</code>, or <code>400 PARITY_DRIFT_ERROR</code> in drift simulation mode).
             </p>
           </section>
 
           <figcaption>
-            ACTION_DEFINITIONS branches symmetrically into HTML FormData controls and WebMCP JSON tools before converging on one pure reducer and FNV-1a parity hash.
+            ACTION_DEFINITIONS branches symmetrically into Harbour Goods customer HTML forms and typed WebMCP agent tools before converging on one pure order reducer and FNV-1a state hash.
           </figcaption>
         </figure>
       </section>
 
-      <details class="glossary-panel">
-        <summary>Key terms &amp; further reading</summary>
-        <dl class="glossary-list">
-          <dt><a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP &#8599;</a></dt>
-          <dd>A web proposal allowing pages to expose structured tools via HTML attributes (<code>toolname</code>) or <code>navigator.modelContext.registerTool()</code>.</dd>
-          <dt><a href="https://json-schema.org/understanding-json-schema/reference/conditionals" target="_blank" rel="noopener noreferrer">JSON Schema (Draft 2020-12 &amp; if/then) &#8599;</a></dt>
-          <dd>A machine-readable format for specifying allowed types, enums, string lengths, and conditional rules (such as requiring a pager channel when severity is critical).</dd>
-          <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/FormData" target="_blank" rel="noopener noreferrer">FormData &amp; Constraint Validation &#8599;</a></dt>
-          <dd>Standard browser APIs for reading submitted form fields and running built-in <code>form.checkValidity()</code> checks before updating state.</dd>
-          <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Invoker_commands" target="_blank" rel="noopener noreferrer">Invoker Commands (commandfor / command) &#8599;</a></dt>
-          <dd>Declarative HTML button attributes that open popovers or dialogs and dispatch custom commands without ad hoc click glue.</dd>
-          <dt><a href="https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA" target="_blank" rel="noopener noreferrer">ARIA Accessibility Tree &#8599;</a></dt>
-          <dd>Semantic roles, labels, and live-region attributes (<code>aria-describedby</code>, <code>aria-invalid</code>, <code>role="tablist"</code>) that keep generated controls keyboard- and screen-reader-friendly.</dd>
-          <dt><a href="https://en.wikipedia.org/wiki/Fowler%E2%80%93Noll%E2%80%93Vo_hash_function" target="_blank" rel="noopener noreferrer">FNV-1a 64-bit State Hash &#8599;</a></dt>
-          <dd>A fast, deterministic fingerprint computed over canonical JSON state so the workbench can prove the DOM track and WebMCP track reached the exact same state.</dd>
-        </dl>
-      </details>
+      <!-- Developer Setup & Comparison Blueprint -->
+      <section id="developer-code" class="dev-blueprint" aria-label="How this single-source pattern is set up">
+        <div class="blueprint-header">
+          <span class="blueprint-eyebrow">How This Is Set Up</span>
+          <h2>Single-Source Order Action Architecture</h2>
+          <p class="blueprint-intro">
+            Each Harbour Goods order action is defined once in <code>ACTION_DEFINITIONS</code>
+            (<code>public/lib/canonical-schema.js</code>). Both the browser portal and the Cloudflare Worker import the
+            exact same module to render conditional HTML forms, derive Draft 2020-12 JSON Schema, register WebMCP tools,
+            and validate submissions at the edge.
+          </p>
+          <div class="blueprint-files" aria-label="Implementation source files">
+            <span class="blueprint-files-label">Source files:</span>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/index.html" target="_blank" rel="noopener noreferrer">public/index.html</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/lib/canonical-schema.js" target="_blank" rel="noopener noreferrer">public/lib/canonical-schema.js</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/public/app.js" target="_blank" rel="noopener noreferrer">public/app.js</a>
+            <a class="blueprint-file-link" href="https://github.com/PaulKinlan/canonical-multimodal-ui/blob/main/src/worker.ts" target="_blank" rel="noopener noreferrer">src/worker.ts</a>
+          </div>
+        </div>
+        <div class="blueprint-compare">
+          <div class="blueprint-col">
+            <span class="blueprint-col-label blueprint-label-today">Split definitions (400 PARITY_DRIFT_ERROR risk)</span>
+            <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// Frontend renames reason -> returnReason and adds required receiptPhotoId
+function RefundForm() {
+  return createEl("form", {}, [returnReasonSelect, receiptPhotoIdInput]);
+}
+
+// Separate agent tool JSON file stays on v1 and breaks in production
+const refundToolSchema = {
+  name: "request_refund",
+  parameters: {
+    type: "object",
+    properties: { orderId: { type: "string" }, reason: { type: "string" } },
+    required: ["orderId", "reason"], // Missing receiptPhotoId &amp; stale key!
+  },
+};</code></pre>
+          </div>
+          <div class="blueprint-col">
+            <span class="blueprint-col-label blueprint-label-future">Single-source declaration (this portal)</span>
+            <pre class="code-view blueprint-code" tabindex="0"><code data-lang="js">// public/lib/canonical-schema.js — shared by HTML forms, WebMCP, and Edge Worker
+export const ACTION_DEFINITIONS = Object.freeze({
+  request_refund: Object.freeze({
+    name: "request_refund",
+    fields: Object.freeze([
+      Object.freeze({ name: "orderId", type: "string", required: true, pattern: "^HG-\\d{4,}$" }),
+      Object.freeze({ name: "itemSku", type: "string", required: true, enum: ["HG-JKT-M", "HG-BNI-M", "ALL"] }),
+      Object.freeze({ name: "reason", type: "string", required: true, enum: ["damaged", "wrong_size", "not_as_described", "changed_mind"] }),
+      Object.freeze({ name: "damageNote", type: "string", required: false, visibleWhen: { field: "reason", equals: "damaged" } }),
+      Object.freeze({ name: "receiptPhotoId", type: "string", required: false, pattern: "^PHOTO-[A-Z0-9]{4,}$", visibleWhen: { field: "reason", equals: "damaged" } }),
+    ]),
+    conditionalRules: Object.freeze([
+      Object.freeze({ when: { field: "reason", equals: "damaged" }, requireFields: ["damageNote", "receiptPhotoId"] }),
+    ]),
+  }),
+});</code></pre>
+          </div>
+        </div>
+        <div class="blueprint-shifts">
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">Zero schema duplication</span>
+            <p>
+              Changing a field name, enum value, or conditional <code>if/then</code> rule updates the customer HTML form,
+              the WebMCP tool schema, and the Cloudflare Worker edge validator in one commit.
+            </p>
+          </div>
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">Conditional UI + Schema parity</span>
+            <p>
+              <code>visibleWhen</code> hides irrelevant inputs such as <code>damageNote</code> or <code>carrierRef</code>
+              in the human UI while the same condition compiles into Draft 2020-12 <code>if/then</code> JSON Schema.
+            </p>
+          </div>
+          <div class="blueprint-shift-card">
+            <span class="blueprint-shift-label">Graceful browser fallbacks</span>
+            <p>
+              Where native <code>navigator.modelContext.registerTool()</code> or Invoker Commands
+              (<code>commandfor</code>/<code>command</code>) are absent, feature-detected fallbacks in
+              <code>public/app.js</code> keep the full portal interactive.
+            </p>
+          </div>
+        </div>
+      </section>
     </main>
 
     <!-- Native modal dialog controlled by Invoker Commands -->
-    <dialog id="reset-board-dialog" class="modal-dialog" aria-labelledby="reset-dialog-title">
-      <h3 id="reset-dialog-title">Reset Both State Tracks?</h3>
+    <dialog id="reset-order-dialog" class="modal-dialog" aria-labelledby="reset-dialog-title">
+      <h3 id="reset-dialog-title">Reset Order #HG-4821?</h3>
       <p>
-        Restores both the Human DOM Track and the Headless WebMCP Track to <code>createInitialState()</code> so both
-        hashes return to the baseline seed state.
+        Restores Harbour Goods Order <code>#HG-4821</code> back to its initial <strong>Delivered</strong> state, clears
+        RMA/exchange/escalation tickets, and resets both hash parity tracks.
       </p>
       <div class="dialog-actions">
-        <button type="button" class="btn btn-secondary" commandfor="reset-board-dialog" command="close">
+        <button type="button" class="btn btn-secondary" commandfor="reset-order-dialog" command="close">
           Cancel
         </button>
         <button type="button" class="btn btn-primary" id="confirm-reset-btn">
-          Reset State Tracks
+          Reset Order State
         </button>
       </div>
     </dialog>

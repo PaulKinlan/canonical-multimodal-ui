@@ -1,12 +1,14 @@
 export type ActionName =
-  | "add_item"
-  | "update_priority"
-  | "assign_owner"
-  | "archive_completed"
-  | "escalate_incident";
+  | "request_refund"
+  | "exchange_size"
+  | "report_delivery_issue";
 
-export type PriorityLevel = "low" | "medium" | "high" | "critical";
-export type TaskStatus = "open" | "in_progress" | "done";
+export type OrderStatusTone = "delivered" | "refund" | "exchange" | "escalated";
+
+export interface VisibilityCondition {
+  readonly field: string;
+  readonly equals: string | boolean | number;
+}
 
 export interface FieldDefinition {
   readonly name: string;
@@ -19,16 +21,15 @@ export interface FieldDefinition {
   readonly maximum?: number;
   readonly pattern?: string;
   readonly enum?: readonly string[];
+  readonly enumLabels?: Readonly<Record<string, string>>;
   readonly default?: string | boolean | number;
   readonly placeholder?: string;
   readonly description: string;
+  readonly visibleWhen?: VisibilityCondition;
 }
 
 export interface ConditionalRule {
-  readonly when: {
-    readonly field: string;
-    readonly equals: string | boolean | number;
-  };
+  readonly when: VisibilityCondition;
   readonly requireFields: readonly string[];
   readonly description: string;
 }
@@ -52,6 +53,14 @@ export interface ActionDefinition {
 }
 
 export type ActionDefinitionMap = Readonly<Record<string, ActionDefinition>>;
+
+export interface DriftSpec {
+  readonly action: ActionName;
+  readonly summary: string;
+  readonly renamedFields: Readonly<Record<string, string>>;
+  readonly addedRequiredFields: readonly FieldDefinition[];
+  readonly alwaysRequireExistingFields?: readonly string[];
+}
 
 export interface JsonSchemaProperty {
   type: "string" | "boolean" | "integer";
@@ -85,26 +94,41 @@ export interface WebMcpToolDefinition {
   annotations: ToolAnnotations;
 }
 
-export interface TaskItem {
-  id: string;
-  title: string;
-  priority: PriorityLevel;
-  status: TaskStatus;
-  owner: string;
+export interface OrderItem {
+  sku: string;
+  name: string;
+  variant: string;
+  size: string;
+  priceGbp: number;
+  qty: number;
+  status: string;
   note: string;
 }
 
-export interface ArchiveLogEntry {
-  reason: string;
-  count: number;
-  ids: string[];
+export interface SupportRecord {
+  ref: string;
+  action: ActionName;
+  summary: string;
+  detail: string;
 }
 
-export interface BoardState {
-  items: TaskItem[];
-  nextSequence: number;
-  archivedCount: number;
-  archiveLog: ArchiveLogEntry[];
+export interface OrderState {
+  orderId: string;
+  merchant: string;
+  placedDate: string;
+  deliveredLabel: string;
+  carrier: string;
+  shippingCity: string;
+  currency: string;
+  totalGbp: number;
+  status: string;
+  statusTone: OrderStatusTone;
+  resolutionBanner: string;
+  items: OrderItem[];
+  records: SupportRecord[];
+  nextRmaSeq: number;
+  nextExchangeSeq: number;
+  nextIncidentSeq: number;
   appliedCount: number;
   lastAction: {
     name: string;
@@ -124,7 +148,9 @@ export type ValidationCode =
   | "MAX_VALUE"
   | "PATTERN"
   | "INVALID_ENUM"
-  | "MUST_BE_TRUE";
+  | "MUST_BE_TRUE"
+  | "PARITY_DRIFT_ERROR"
+  | "DOMAIN_ERROR";
 
 export interface ValidationIssue {
   field: string;
@@ -141,29 +167,39 @@ export interface ValidationResult {
 
 export interface ExecutionOutcome {
   ok: boolean;
-  state: BoardState;
+  state: OrderState;
   hash: string;
   validation: ValidationResult;
   error: string | null;
 }
 
+export interface AgentPreset {
+  readonly id: string;
+  readonly prompt: string;
+  readonly action: ActionName;
+  readonly args: Readonly<Record<string, string | boolean | number>>;
+}
+
 export const ACTION_DEFINITIONS: ActionDefinitionMap;
 export const ACTION_NAMES: readonly string[];
+export const DRIFT_SPECS: Readonly<Record<string, DriftSpec>>;
+export const AGENT_PRESETS: readonly AgentPreset[];
 
 export function anchorPattern(pattern: string): string;
 export function deriveJsonSchema(actionName?: string): Record<string, unknown>;
 export function deriveWebMcpTools(): WebMcpToolDefinition[];
-export function createInitialState(): BoardState;
+export function createInitialState(): OrderState;
 export function coerceFormData(
   actionName: string,
   formData: FormData | Record<string, unknown>,
 ): Record<string, unknown>;
 export function validateActionArgs(actionName: string, rawArgs: unknown): ValidationResult;
-export function reduceState(state: BoardState, actionName: string, rawArgs: unknown): BoardState;
+export function validateDriftedAgentCall(actionName: string, rawArgs: unknown): ValidationResult;
+export function reduceState(state: OrderState, actionName: string, rawArgs: unknown): OrderState;
 export function executeAction(
-  state: BoardState,
+  state: OrderState,
   actionName: string,
   rawArgs: unknown,
 ): ExecutionOutcome;
 export function canonicalJson(value: unknown): string;
-export function hashState(state: BoardState): string;
+export function hashState(state: OrderState): string;

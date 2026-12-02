@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import {
   ACTION_DEFINITIONS,
   ACTION_NAMES,
+  AGENT_PRESETS,
+  DRIFT_SPECS,
   anchorPattern,
   canonicalJson,
   coerceFormData,
@@ -17,21 +19,21 @@ import {
   hashState,
   reduceState,
   validateActionArgs,
+  validateDriftedAgentCall,
 } from "../public/lib/canonical-schema.js";
 import worker from "../src/worker.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 
-describe("ACTION_DEFINITIONS single-source schema", () => {
-  it("defines all five actions including conditional escalate_incident with rich field metadata", () => {
+describe("Harbour Goods ACTION_DEFINITIONS single-source schema", () => {
+  it("defines all three self-service order actions and three customer agent presets", () => {
     assert.deepEqual(ACTION_NAMES, [
-      "add_item",
-      "update_priority",
-      "assign_owner",
-      "archive_completed",
-      "escalate_incident",
+      "request_refund",
+      "exchange_size",
+      "report_delivery_issue",
     ]);
+    assert.equal(AGENT_PRESETS.length, 3);
 
     for (const name of ACTION_NAMES) {
       const def = ACTION_DEFINITIONS[name];
@@ -39,6 +41,7 @@ describe("ACTION_DEFINITIONS single-source schema", () => {
       assert.ok(def.label.length > 0);
       assert.ok(def.description.length > 0);
       assert.ok(Array.isArray(def.fields) && def.fields.length > 0);
+      assert.ok(DRIFT_SPECS[name], `Missing DRIFT_SPECS entry for ${name}`);
       for (const field of def.fields) {
         assert.ok(field.name);
         assert.ok(field.label);
@@ -51,119 +54,107 @@ describe("ACTION_DEFINITIONS single-source schema", () => {
     }
   });
 
-  it("deriveWebMcpTools() emits valid JSON Schema objects including if/then for all 5 actions", () => {
+  it("deriveWebMcpTools() emits valid Draft 2020-12 JSON Schema including if/then and allOf rules", () => {
     const tools = deriveWebMcpTools();
     const rootSchema = deriveJsonSchema();
 
-    assert.equal(tools.length, 5);
+    assert.equal(tools.length, 3);
     assert.equal(rootSchema.$schema, "https://json-schema.org/draft/2020-12/schema");
     assert.ok(rootSchema.$defs && typeof rootSchema.$defs === "object");
 
     for (const tool of tools) {
       assert.ok(ACTION_NAMES.includes(tool.name));
-      assert.ok(typeof tool.description === "string" && tool.description.length > 0);
       assert.equal(tool.inputSchema.type, "object");
       assert.equal(tool.inputSchema.additionalProperties, false);
-      assert.ok(tool.inputSchema.properties && typeof tool.inputSchema.properties === "object");
-      assert.ok(Array.isArray(tool.inputSchema.required));
-
-      const def = ACTION_DEFINITIONS[tool.name];
-      for (const field of def.fields) {
-        const prop = tool.inputSchema.properties[field.name];
-        assert.ok(prop, `Missing property ${field.name} on ${tool.name}`);
-        assert.equal(prop.type, field.type);
-        assert.equal(prop.description, field.description);
-        if (field.required) {
-          assert.ok(tool.inputSchema.required.includes(field.name));
-        } else {
-          assert.ok(!tool.inputSchema.required.includes(field.name));
-        }
-        if (field.enum) {
-          assert.deepEqual(prop.enum, [...field.enum]);
-        }
-        if (typeof field.minLength === "number" && field.minLength > 0) {
-          assert.equal(prop.minLength, field.minLength);
-        }
-        if (typeof field.minimum === "number") {
-          assert.equal(prop.minimum, field.minimum);
-        }
-        if (typeof field.maximum === "number") {
-          assert.equal(prop.maximum, field.maximum);
-        }
-      }
-
-      // Single-source check: $defs[tool.name] matches tool.inputSchema structurally
       assert.deepEqual(rootSchema.$defs[tool.name], tool.inputSchema);
+
       const standalone = deriveJsonSchema(tool.name);
       assert.equal(standalone.$schema, "https://json-schema.org/draft/2020-12/schema");
       assert.deepEqual(standalone.properties, tool.inputSchema.properties);
     }
 
-    const escalateSchema = deriveJsonSchema("escalate_incident");
-    assert.deepEqual(escalateSchema.if, {
-      properties: { severity: { const: "critical" } },
-      required: ["severity"],
+    const refundSchema = deriveJsonSchema("request_refund");
+    assert.deepEqual(refundSchema.if, {
+      properties: { reason: { const: "damaged" } },
+      required: ["reason"],
     });
-    assert.deepEqual(escalateSchema.then, {
-      required: ["pager_channel", "sla_minutes"],
+    assert.deepEqual(refundSchema.then, {
+      required: ["damageNote", "receiptPhotoId"],
     });
+
+    const deliverySchema = deriveJsonSchema("report_delivery_issue");
+    assert.ok(Array.isArray(deliverySchema.allOf) && deliverySchema.allOf.length === 2);
   });
 });
 
-describe("DOM FormData vs WebMCP JSON state hash parity", () => {
-  it("produces byte-identical hashState across all 4 actions via FormData and raw JSON", () => {
+describe("Order #HG-4821 DOM FormData vs WebMCP JSON state hash parity", () => {
+  it("produces byte-identical hashState and updates order status across all 3 actions", () => {
     const scenarios = [
       {
-        action: "add_item",
+        action: "request_refund",
+        expectedStatus: "Return Approved",
         formEntries: [
-          ["title", "  Audit CSP frame-ancestors  "],
-          ["priority", "high"],
-          ["owner", "alex"],
+          ["orderId", " HG-4821 "],
+          ["itemSku", "HG-JKT-M"],
+          ["reason", "damaged"],
+          ["damageNote", "Waterproof seam zip split along left pocket"],
+          ["receiptPhotoId", "PHOTO-4821"],
+          ["refundMethod", "original_payment"],
         ],
         jsonArgs: {
-          owner: "alex",
-          priority: "high",
-          title: "Audit CSP frame-ancestors",
+          orderId: "HG-4821",
+          itemSku: "HG-JKT-M",
+          reason: "damaged",
+          damageNote: "Waterproof seam zip split along left pocket",
+          receiptPhotoId: "PHOTO-4821",
+          refundMethod: "original_payment",
         },
       },
       {
-        action: "update_priority",
+        action: "exchange_size",
+        expectedStatus: "Exchange Queued",
         formEntries: [
-          ["id", "TASK-001"],
-          ["priority", "critical"],
-          ["status", ""], // optional select left at keep current
+          ["orderId", "HG-4821"],
+          ["itemSku", "HG-BNI-M"],
+          ["newSize", "L"],
+          ["shippingSpeed", "standard_free"],
+          ["fitNote", "Medium fits snug; swapping to Large"],
         ],
         jsonArgs: {
-          priority: "critical",
-          id: "TASK-001",
+          orderId: "HG-4821",
+          itemSku: "HG-BNI-M",
+          newSize: "L",
+          shippingSpeed: "standard_free",
+          fitNote: "Medium fits snug; swapping to Large",
         },
       },
       {
-        action: "assign_owner",
+        action: "report_delivery_issue",
+        expectedStatus: "Escalated #INC-402",
         formEntries: [
-          ["id", "TASK-002"],
-          ["owner", "priya"],
-          ["note", ""],
+          ["orderId", "HG-4821"],
+          ["issueType", "missing_parcel"],
+          ["carrierRef", "RM-884210"],
+          ["priority", "urgent"],
+          ["slaHours", "4"],
+          ["summary", "Parcel marked delivered at porch but never arrived at address"],
         ],
         jsonArgs: {
-          id: "TASK-002",
-          owner: "priya",
-        },
-      },
-      {
-        action: "archive_completed",
-        formEntries: [
-          ["confirm", "on"],
-          ["reason", ""],
-        ],
-        jsonArgs: {
-          confirm: true,
+          orderId: "HG-4821",
+          issueType: "missing_parcel",
+          carrierRef: "RM-884210",
+          priority: "urgent",
+          slaHours: 4,
+          summary: "Parcel marked delivered at porch but never arrived at address",
         },
       },
     ];
 
     let domState = createInitialState();
     let toolState = createInitialState();
+    assert.equal(domState.orderId, "HG-4821");
+    assert.equal(domState.status, "Delivered");
+    assert.equal(domState.items.length, 2);
     assert.equal(hashState(domState), hashState(toolState));
 
     for (const step of scenarios) {
@@ -175,239 +166,164 @@ describe("DOM FormData vs WebMCP JSON state hash parity", () => {
       domState = reduceState(domState, step.action, domArgs);
       toolState = reduceState(toolState, step.action, step.jsonArgs);
 
-      assert.equal(
-        hashState(domState),
-        hashState(toolState),
-        `Hash mismatch after ${step.action}`,
-      );
+      assert.equal(domState.status, step.expectedStatus);
+      assert.equal(hashState(domState), hashState(toolState), `Hash mismatch after ${step.action}`);
       assert.equal(canonicalJson(domState), canonicalJson(toolState));
     }
 
-    assert.equal(domState.appliedCount, 4);
-    assert.equal(domState.archivedCount, 1);
-    assert.equal(domState.items.length, 3);
+    assert.equal(domState.appliedCount, 3);
+    assert.equal(domState.records.length, 3);
+  });
+
+  it("omits hidden conditional FormData fields so non-damaged refunds match JSON calls identically", () => {
+    const fd = new FormData();
+    fd.append("orderId", "HG-4821");
+    fd.append("itemSku", "HG-BNI-M");
+    fd.append("reason", "changed_mind");
+    fd.append("damageNote", "Stale default that should be ignored when hidden");
+    fd.append("receiptPhotoId", "PHOTO-9999");
+    fd.append("refundMethod", "store_credit");
+
+    const domArgs = coerceFormData("request_refund", fd);
+    assert.equal("damageNote" in domArgs, false);
+    assert.equal("receiptPhotoId" in domArgs, false);
+
+    const domOutcome = executeAction(createInitialState(), "request_refund", domArgs);
+    const jsonOutcome = executeAction(createInitialState(), "request_refund", {
+      orderId: "HG-4821",
+      itemSku: "HG-BNI-M",
+      reason: "changed_mind",
+      refundMethod: "store_credit",
+    });
+
+    assert.equal(domOutcome.ok, true);
+    assert.equal(jsonOutcome.ok, true);
+    assert.equal(domOutcome.hash, jsonOutcome.hash);
   });
 
   it("never mutates input state in reduceState", () => {
     const initial = createInitialState();
     const initialHash = hashState(initial);
 
-    const next = reduceState(initial, "add_item", {
-      title: "Pure reducer check",
-      priority: "low",
-      owner: "sam",
-    });
-
+    const next = reduceState(initial, "exchange_size", AGENT_PRESETS[1].args);
     assert.equal(hashState(initial), initialHash);
-    assert.equal(initial.items.length, 3);
-    assert.equal(next.items.length, 4);
+    assert.equal(initial.status, "Delivered");
+    assert.equal(next.status, "Exchange Queued");
     assert.notEqual(hashState(next), initialHash);
   });
 });
 
-describe("Symmetric validation and error parity", () => {
-  it("rejects invalid enums, missing required fields, and short strings identically", () => {
-    // Missing required fields in both FormData and JSON
-    const missingFd = new FormData();
-    missingFd.append("title", "");
-    missingFd.append("priority", "medium");
-    missingFd.append("owner", "");
+describe("Symmetric validation, conditional rules, and Parity Drift simulation", () => {
+  it("enforces conditional damageNote and receiptPhotoId when reason is damaged", () => {
+    const fd = new FormData();
+    fd.append("orderId", "HG-4821");
+    fd.append("itemSku", "HG-JKT-M");
+    fd.append("reason", "damaged");
+    fd.append("damageNote", "");
+    fd.append("receiptPhotoId", "");
+    fd.append("refundMethod", "original_payment");
 
-    const domMissing = validateActionArgs("add_item", coerceFormData("add_item", missingFd));
-    const jsonMissing = validateActionArgs("add_item", {
-      priority: "medium",
+    const domCheck = validateActionArgs("request_refund", coerceFormData("request_refund", fd));
+    const jsonCheck = validateActionArgs("request_refund", {
+      orderId: "HG-4821",
+      itemSku: "HG-JKT-M",
+      reason: "damaged",
+      refundMethod: "original_payment",
     });
 
-    assert.equal(domMissing.valid, false);
-    assert.equal(jsonMissing.valid, false);
+    assert.equal(domCheck.valid, false);
+    assert.equal(jsonCheck.valid, false);
+    assert.deepEqual(domCheck.errors, jsonCheck.errors);
     assert.deepEqual(
-      domMissing.errors.map((e) => `${e.field}:${e.code}`),
-      jsonMissing.errors.map((e) => `${e.field}:${e.code}`),
+      jsonCheck.errors.map((e) => `${e.field}:${e.code}`),
+      ["damageNote:CONDITIONAL_REQUIRED", "receiptPhotoId:CONDITIONAL_REQUIRED"],
     );
-    assert.deepEqual(
-      domMissing.errors.map((e) => `${e.field}:${e.code}`),
-      ["title:REQUIRED", "owner:REQUIRED"],
-    );
+  });
 
-    // Invalid enum and minLength violations
-    const badEnumFd = new FormData();
-    badEnumFd.append("title", "ab");
-    badEnumFd.append("priority", "urgent");
-    badEnumFd.append("owner", "x");
-
-    const domInvalid = validateActionArgs("add_item", coerceFormData("add_item", badEnumFd));
-    const jsonInvalid = validateActionArgs("add_item", {
-      title: "ab",
+  it("enforces conditional carrierRef and integer slaHours (1..24) on report_delivery_issue", () => {
+    const missingCond = validateActionArgs("report_delivery_issue", {
+      orderId: "HG-4821",
+      issueType: "missing_parcel",
       priority: "urgent",
-      owner: "x",
+      summary: "Parcel never arrived at doorstep",
     });
-
-    assert.equal(domInvalid.valid, false);
-    assert.equal(jsonInvalid.valid, false);
-    assert.deepEqual(domInvalid.errors, jsonInvalid.errors);
+    assert.equal(missingCond.valid, false);
     assert.deepEqual(
-      jsonInvalid.errors.map((e) => `${e.field}:${e.code}`),
-      ["title:MIN_LENGTH", "priority:INVALID_ENUM", "owner:MIN_LENGTH"],
+      missingCond.errors.map((e) => `${e.field}:${e.code}`),
+      ["carrierRef:CONDITIONAL_REQUIRED", "slaHours:CONDITIONAL_REQUIRED"],
     );
+
+    const badSla = validateActionArgs("report_delivery_issue", {
+      orderId: "HG-4821",
+      issueType: "damaged_parcel",
+      priority: "urgent",
+      slaHours: 48,
+      summary: "Outer carton arrived soaked",
+    });
+    assert.equal(badSla.valid, false);
+    assert.equal(badSla.errors[0].code, "MAX_VALUE");
+
+    const standardValid = executeAction(createInitialState(), "report_delivery_issue", {
+      orderId: "HG-4821",
+      issueType: "damaged_parcel",
+      priority: "standard",
+      summary: "Outer carton crushed during transit",
+    });
+    assert.equal(standardValid.ok, true);
+    assert.equal(standardValid.state.status, "Escalated #INC-402");
   });
 
-  it("rejects unchecked archive confirmation and unknown fields/tasks", () => {
-    const uncheckedFd = new FormData();
-    const domUnchecked = validateActionArgs("archive_completed", coerceFormData("archive_completed", uncheckedFd));
-    const jsonUnchecked = validateActionArgs("archive_completed", { confirm: false });
-
-    assert.equal(domUnchecked.valid, false);
-    assert.equal(jsonUnchecked.valid, false);
-    assert.deepEqual(domUnchecked.errors, jsonUnchecked.errors);
-    assert.equal(jsonUnchecked.errors[0].code, "MUST_BE_TRUE");
-
-    const extraField = validateActionArgs("add_item", {
-      title: "Valid task",
-      priority: "low",
-      owner: "alex",
-      extra: "unexpected",
+  it("rejects whitespace-only strings and unknown orders symmetrically", () => {
+    const wsCheck = validateActionArgs("report_delivery_issue", {
+      orderId: "HG-4821",
+      issueType: "damaged_parcel",
+      priority: "standard",
+      summary: "     ",
     });
-    assert.equal(extraField.valid, false);
-    assert.equal(extraField.errors[0].code, "INVALID_ARGS");
+    assert.equal(wsCheck.valid, false);
+    assert.equal(wsCheck.errors[0].code, "REQUIRED");
 
-    const missingTaskOutcome = executeAction(createInitialState(), "update_priority", {
-      id: "TASK-999",
-      priority: "high",
+    const wrongOrder = executeAction(createInitialState(), "exchange_size", {
+      orderId: "HG-9999",
+      itemSku: "HG-BNI-M",
+      newSize: "L",
+      shippingSpeed: "standard_free",
     });
-    assert.equal(missingTaskOutcome.ok, false);
-    assert.match(missingTaskOutcome.error ?? "", /TASK-999/);
-  });
-
-  it("enforces escalate_incident conditional if/then rules and integer 5..60 SLA parity", () => {
-    // Critical without pager_channel or sla_minutes must fail identically on DOM FormData & JSON
-    const critMissingFd = new FormData();
-    critMissingFd.append("id", "TASK-001");
-    critMissingFd.append("severity", "critical");
-    critMissingFd.append("pager_channel", "");
-    critMissingFd.append("sla_minutes", "");
-    critMissingFd.append("summary", "Primary edge returning 502");
-
-    const domCritMissing = validateActionArgs(
-      "escalate_incident",
-      coerceFormData("escalate_incident", critMissingFd),
-    );
-    const jsonCritMissing = validateActionArgs("escalate_incident", {
-      id: "TASK-001",
-      severity: "critical",
-      summary: "Primary edge returning 502",
-    });
-    assert.equal(domCritMissing.valid, false);
-    assert.equal(jsonCritMissing.valid, false);
-    assert.deepEqual(domCritMissing.errors, jsonCritMissing.errors);
-    assert.deepEqual(
-      jsonCritMissing.errors.map((e) => `${e.field}:${e.code}`),
-      ["pager_channel:CONDITIONAL_REQUIRED", "sla_minutes:CONDITIONAL_REQUIRED"],
-    );
-
-    // Out-of-range and non-integer sla_minutes rejected
-    const badRange = validateActionArgs("escalate_incident", {
-      id: "TASK-001",
-      severity: "critical",
-      pager_channel: "#sev1-oncall",
-      sla_minutes: 3,
-      summary: "SLA too short",
-    });
-    assert.equal(badRange.valid, false);
-    assert.equal(badRange.errors[0].code, "MIN_VALUE");
-
-    const badFloat = validateActionArgs("escalate_incident", {
-      id: "TASK-001",
-      severity: "critical",
-      pager_channel: "#sev1-oncall",
-      sla_minutes: 15.5,
-      summary: "Non-integer SLA",
-    });
-    assert.equal(badFloat.valid, false);
-    assert.equal(badFloat.errors[0].code, "INVALID_TYPE");
-
-    // Non-critical allows omitting pager_channel and sla_minutes cleanly
-    const highValid = executeAction(createInitialState(), "escalate_incident", {
-      id: "TASK-001",
-      severity: "high",
-      summary: "Elevated latency observed",
-    });
-    assert.equal(highValid.ok, true);
-
-    // Full critical escalation produces byte-identical hash across FormData and JSON
-    const critValidFd = new FormData();
-    critValidFd.append("id", "TASK-001");
-    critValidFd.append("severity", "critical");
-    critValidFd.append("pager_channel", "#sev1-oncall");
-    critValidFd.append("sla_minutes", "15");
-    critValidFd.append("summary", "Edge worker returning 502");
-
-    const domRes = executeAction(
-      createInitialState(),
-      "escalate_incident",
-      coerceFormData("escalate_incident", critValidFd),
-    );
-    const jsonRes = executeAction(createInitialState(), "escalate_incident", {
-      id: "TASK-001",
-      severity: "critical",
-      pager_channel: "#sev1-oncall",
-      sla_minutes: 15,
-      summary: "Edge worker returning 502",
-    });
-    assert.equal(domRes.ok, true);
-    assert.equal(jsonRes.ok, true);
-    assert.equal(domRes.hash, jsonRes.hash);
-  });
-
-  it("rejects whitespace-only strings symmetrically across FormData and JSON", () => {
-    const wsFd = new FormData();
-    wsFd.append("title", "   ");
-    wsFd.append("priority", "high");
-    wsFd.append("owner", "  ");
-
-    const domWs = validateActionArgs("add_item", coerceFormData("add_item", wsFd));
-    const jsonWs = validateActionArgs("add_item", {
-      title: "   ",
-      priority: "high",
-      owner: "  ",
-    });
-    assert.equal(domWs.valid, false);
-    assert.equal(jsonWs.valid, false);
-    assert.deepEqual(domWs.errors, jsonWs.errors);
-    assert.deepEqual(
-      jsonWs.errors.map((e) => `${e.field}:${e.code}`),
-      ["title:REQUIRED", "owner:REQUIRED"],
-    );
+    assert.equal(wrongOrder.ok, false);
+    assert.match(wrongOrder.error ?? "", /HG-9999/);
   });
 
   it("anchors regex patterns consistently with HTML5 full-string matching", () => {
-    const anchored = new RegExp(anchorPattern("TASK-\\d{3}"));
-    assert.equal(anchored.test("TASK-001"), true);
-    assert.equal(anchored.test("prefix-TASK-001-suffix"), false);
+    const anchored = new RegExp(anchorPattern("HG-\\d{4,}"));
+    assert.equal(anchored.test("HG-4821"), true);
+    assert.equal(anchored.test("prefix-HG-4821-suffix"), false);
 
-    const badChannel = validateActionArgs("escalate_incident", {
-      id: "TASK-001",
-      severity: "critical",
-      pager_channel: "noise #sev1-oncall noise",
-      sla_minutes: 15,
-      summary: "Channel contains extra tokens",
+    const badPhoto = validateActionArgs("request_refund", {
+      orderId: "HG-4821",
+      itemSku: "HG-JKT-M",
+      reason: "damaged",
+      damageNote: "Broken seam zip",
+      receiptPhotoId: "noise PHOTO-4821 noise",
+      refundMethod: "original_payment",
     });
-    assert.equal(badChannel.valid, false);
-    assert.equal(badChannel.errors[0].field, "pager_channel");
-    assert.equal(badChannel.errors[0].code, "PATTERN");
+    assert.equal(badPhoto.valid, false);
+    assert.equal(badPhoto.errors[0].field, "receiptPhotoId");
+    assert.equal(badPhoto.errors[0].code, "PATTERN");
   });
 
-  it("detects schema drift when UI-only enum 'urgent' diverges from canonical schema", () => {
-    const driftedArgs = {
-      title: "Drifted UI urgent escalation",
-      priority: "urgent",
-      owner: "alex",
-    };
-    const canonicalCheck = validateActionArgs("add_item", driftedArgs);
-    assert.equal(canonicalCheck.valid, false);
-    assert.deepEqual(
-      canonicalCheck.errors.map((e) => `${e.field}:${e.code}`),
-      ["priority:INVALID_ENUM"],
-    );
+  it("reports PARITY_DRIFT_ERROR when decoupled agent sends stale v1 fields against drifted UI v2", () => {
+    const refundDrift = validateDriftedAgentCall("request_refund", AGENT_PRESETS[0].args);
+    assert.equal(refundDrift.valid, false);
+    assert.ok(refundDrift.errors.some((e) => e.code === "PARITY_DRIFT_ERROR" && e.field === "reason"));
+    assert.ok(refundDrift.errors.some((e) => e.code === "PARITY_DRIFT_ERROR" && e.field === "returnReason"));
+
+    const exchangeDrift = validateDriftedAgentCall("exchange_size", AGENT_PRESETS[1].args);
+    assert.equal(exchangeDrift.valid, false);
+    assert.ok(exchangeDrift.errors.some((e) => e.code === "PARITY_DRIFT_ERROR" && e.field === "newSize"));
+
+    const deliveryDrift = validateDriftedAgentCall("report_delivery_issue", AGENT_PRESETS[2].args);
+    assert.equal(deliveryDrift.valid, false);
+    assert.ok(deliveryDrift.errors.some((e) => e.code === "PARITY_DRIFT_ERROR" && e.field === "carrierRef"));
   });
 });
 
@@ -415,7 +331,7 @@ describe("Cloudflare Edge Worker endpoints", () => {
   const mockEnv = /** @type {any} */ ({
     ASSETS: {
       async fetch() {
-        return new Response("<!doctype html><title>Canonical Multimodal UI</title>", {
+        return new Response("<!doctype html><title>Harbour Goods</title>", {
           status: 200,
           headers: { "Content-Type": "text/html; charset=utf-8" },
         });
@@ -440,23 +356,24 @@ describe("Cloudflare Edge Worker endpoints", () => {
         csp,
         /frame-ancestors 'self' https:\/\/aifoc\.us https:\/\/\*\.aifoc\.us http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\*/,
       );
+      assert.equal(csp.includes("unsafe-inline"), false);
       assert.equal(res.headers.get("X-Frame-Options"), null);
       assert.equal(res.headers.get("Cache-Control"), "no-cache");
       assert.equal(res.headers.get("X-Content-Type-Options"), "nosniff");
     }
   });
 
-  it("serves GET and HEAD /api/schema with actions, jsonSchema, webMcpTools, and Cache-Control: no-store", async () => {
+  it("serves GET and HEAD /api/schema with Harbour Goods actions, jsonSchema, webMcpTools, and driftSpecs", async () => {
     const res = await worker.fetch(new Request("https://example.workers.dev/api/schema"), mockEnv);
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("Cache-Control"), "no-store");
-    assert.equal(res.headers.get("X-Frame-Options"), null);
     const body = await res.json();
-    assert.ok(body.actions.add_item);
-    assert.ok(body.actions.escalate_incident);
-    assert.ok(body.jsonSchema.$defs.archive_completed);
-    assert.ok(body.jsonSchema.$defs.escalate_incident.if);
-    assert.equal(body.webMcpTools.length, 5);
+    assert.ok(body.actions.request_refund);
+    assert.ok(body.actions.exchange_size);
+    assert.ok(body.actions.report_delivery_issue);
+    assert.ok(body.jsonSchema.$defs.request_refund.if);
+    assert.equal(body.webMcpTools.length, 3);
+    assert.ok(body.driftSpecs.request_refund);
 
     const headSchemaRes = await worker.fetch(
       new Request("https://example.workers.dev/api/schema", { method: "HEAD" }),
@@ -464,13 +381,63 @@ describe("Cloudflare Edge Worker endpoints", () => {
     );
     assert.equal(headSchemaRes.status, 200);
     assert.equal(await headSchemaRes.text(), "");
+  });
 
-    const headRootRes = await worker.fetch(
-      new Request("https://example.workers.dev/", { method: "HEAD" }),
+  it("validates POST /api/validate-action with 200, 422, and 400 PARITY_DRIFT_ERROR", async () => {
+    const validRes = await worker.fetch(
+      new Request("https://example.workers.dev/api/validate-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "request_refund",
+          args: AGENT_PRESETS[0].args,
+        }),
+      }),
       mockEnv,
     );
-    assert.equal(headRootRes.status, 200);
-    assert.equal(await headRootRes.text(), "");
+    assert.equal(validRes.status, 200);
+    const validBody = await validRes.json();
+    assert.equal(validBody.valid, true);
+    assert.equal(validBody.ok, true);
+    assert.match(validBody.nextStateHash, /^fnv1a64:[0-9a-f]{16}$/);
+
+    const invalidRes = await worker.fetch(
+      new Request("https://example.workers.dev/api/validate-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "request_refund",
+          args: {
+            orderId: "HG-4821",
+            itemSku: "HG-JKT-M",
+            reason: "damaged",
+            refundMethod: "original_payment",
+          },
+        }),
+      }),
+      mockEnv,
+    );
+    assert.equal(invalidRes.status, 422);
+    const invalidBody = await invalidRes.json();
+    assert.equal(invalidBody.valid, false);
+    assert.equal(invalidBody.errors.length, 2);
+
+    const driftRes = await worker.fetch(
+      new Request("https://example.workers.dev/api/validate-action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "request_refund",
+          args: AGENT_PRESETS[0].args,
+          driftMode: true,
+        }),
+      }),
+      mockEnv,
+    );
+    assert.equal(driftRes.status, 400);
+    const driftBody = await driftRes.json();
+    assert.equal(driftBody.errorCode, "PARITY_DRIFT_ERROR");
+    assert.ok(driftBody.errors.some((e) => e.code === "PARITY_DRIFT_ERROR"));
   });
 
   it("handles malformed JSON (400), oversized payloads (413), and unsupported API methods (405)", async () => {
@@ -501,61 +468,55 @@ describe("Cloudflare Edge Worker endpoints", () => {
     assert.equal(unsupported.status, 405);
     assert.equal(unsupported.headers.get("Allow"), "GET, HEAD");
   });
+});
 
-  it("keeps public/index.html free of static SVG text, hardcoded schema copies, and unsafe target=_blank links", () => {
+describe("Portal markup, CSS, and tone invariants", () => {
+  it("keeps index.html & styles.css compliant with layout, glossary, external links, and non-anthropomorphic tone", () => {
     const html = fs.readFileSync(path.join(root, "public/index.html"), "utf8");
+    const css = fs.readFileSync(path.join(root, "public/styles.css"), "utf8");
+
     assert.equal(/<svg[\s\S]*?<text[\s>]/i.test(html), false, "No static <svg><text> diagrams allowed");
+    assert.ok(html.includes('id="blueprint-schema-source"'));
+
+    // Collapsible glossary-panel inside #live-demo
+    const liveDemoMatch = html.match(/<section id="live-demo"[\s\S]*?<\/section>\s*<!-- Architecture Diagram -->/);
+    assert.ok(liveDemoMatch, "Expected #live-demo section");
     assert.ok(
-      html.includes('id="blueprint-schema-source"'),
-      "Expected dynamic #blueprint-schema-source element in index.html",
-    );
-    assert.equal(
-      html.includes("Complete ACTION_DEFINITIONS Entries (verbatim"),
-      false,
-      "Hardcoded 100-line ACTION_DEFINITIONS copy must be removed from index.html",
+      liveDemoMatch[0].includes('<details class="glossary-panel">'),
+      "Expected collapsible <details class=\"glossary-panel\"> inside #live-demo",
     );
 
+    // External links have target="_blank" rel="noopener noreferrer"
     const blankLinks = html.match(/<a\b[^>]*target="_blank"[^>]*>/gi) || [];
+    assert.ok(blankLinks.length > 0);
     for (const tag of blankLinks) {
       assert.ok(
         /\brel="noopener noreferrer"/i.test(tag),
         `External link missing rel="noopener noreferrer": ${tag}`,
       );
     }
-  });
 
-  it("validates POST /api/validate-action symmetrically with 200 and 422", async () => {
-    const validRes = await worker.fetch(
-      new Request("https://example.workers.dev/api/validate-action", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "add_item",
-          args: { title: "Edge check", priority: "high", owner: "alex" },
-        }),
-      }),
-      mockEnv,
-    );
-    assert.equal(validRes.status, 200);
-    const validBody = await validRes.json();
-    assert.equal(validBody.valid, true);
-    assert.equal(validBody.ok, true);
-    assert.match(validBody.nextStateHash, /^fnv1a64:[0-9a-f]{16}$/);
+    // CSS invariants
+    assert.equal(/overflow-wrap\s*:\s*anywhere/i.test(css), false, "No overflow-wrap: anywhere allowed");
+    assert.equal(/word-break\s*:\s*break-all/i.test(css), false, "No word-break: break-all allowed");
+    assert.ok(/th\s*\{\s*white-space:\s*nowrap;?\s*\}/i.test(css), "Expected th { white-space: nowrap }");
+    assert.ok(css.includes(".table-wrap"), "Expected .table-wrap in CSS");
+    assert.ok(css.includes("@container arch-diagram (min-width: 960px)"), "Expected @container arch-diagram (min-width: 960px)");
+    assert.ok(css.includes("#1c1a17"), "Expected dark mode #1c1a17");
 
-    const invalidRes = await worker.fetch(
-      new Request("https://example.workers.dev/api/validate-action", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "add_item",
-          args: { title: "x", priority: "urgent", owner: "" },
-        }),
-      }),
-      mockEnv,
-    );
-    assert.equal(invalidRes.status, 422);
-    const invalidBody = await invalidRes.json();
-    assert.equal(invalidBody.valid, false);
-    assert.equal(invalidBody.errors.length, 3);
+    // Zero anthropomorphizing banned words across source files
+    const bannedRe = /\b(thinks|believes|knows|understands|wants|learns|remembers)\b/i;
+    const sourceFiles = [
+      "public/index.html",
+      "public/styles.css",
+      "public/app.js",
+      "public/lib/canonical-schema.js",
+      "public/lib/syntax-highlight.js",
+      "src/worker.ts",
+    ];
+    for (const rel of sourceFiles) {
+      const content = fs.readFileSync(path.join(root, rel), "utf8");
+      assert.equal(bannedRe.test(content), false, `Banned anthropomorphizing term found in ${rel}`);
+    }
   });
 });

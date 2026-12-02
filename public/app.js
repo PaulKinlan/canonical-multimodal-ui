@@ -1,7 +1,8 @@
 import {
   ACTION_DEFINITIONS,
   ACTION_NAMES,
-  canonicalJson,
+  AGENT_PRESETS,
+  DRIFT_SPECS,
   coerceFormData,
   createInitialState,
   deriveJsonSchema,
@@ -9,11 +10,14 @@ import {
   executeAction,
   hashState,
   validateActionArgs,
+  validateDriftedAgentCall,
 } from "./lib/canonical-schema.js";
 import { highlightElement } from "./lib/syntax-highlight.js";
 
 /**
- * @typedef {import('./lib/canonical-schema.d.ts').BoardState} BoardState
+ * @typedef {import('./lib/canonical-schema.d.ts').OrderState} OrderState
+ * @typedef {import('./lib/canonical-schema.d.ts').ActionDefinition} ActionDefinition
+ * @typedef {import('./lib/canonical-schema.d.ts').FieldDefinition} FieldDefinition
  * @typedef {import('./lib/canonical-schema.d.ts').ValidationIssue} ValidationIssue
  * @typedef {import('./lib/canonical-schema.d.ts').WebMcpToolDefinition} WebMcpToolDefinition
  * @typedef {WebMcpToolDefinition & { execute: (args: unknown) => Record<string, unknown> }} RegisteredToolDescriptor
@@ -37,7 +41,7 @@ import { highlightElement } from "./lib/syntax-highlight.js";
  */
 
 /**
- * Pure DOM element constructor using createElement and textContent.
+ * Pure DOM element constructor using createElement and textContent only.
  * @param {string} tag
  * @param {Record<string, unknown>} [attrs]
  * @param {Array<Node | string | null | undefined | false> | Node | string} [children]
@@ -108,7 +112,7 @@ function requireTypedEl(id, ctor) {
 }
 
 /**
- * Serialize a DOM Element tree cleanly for the inspector by walking element attributes and children.
+ * Serialize a DOM Element tree cleanly for the inspector by walking attributes and children.
  * @param {Element} el
  * @param {number} [depth]
  * @returns {string}
@@ -130,17 +134,23 @@ function formatElementTree(el, depth = 0) {
   return `${indent}${openTag}\n${childLines.join("\n")}\n${indent}</${tag}>`;
 }
 
+const initialOrderState = createInitialState();
+const initialHash = hashState(initialOrderState);
+
 /** @type {{
  *   activeHumanAction: string,
  *   activeToolName: string,
- *   domState: BoardState,
- *   toolState: BoardState,
+ *   orderState: OrderState,
+ *   domHash: string,
+ *   toolHash: string,
+ *   lastDriver: "seed" | "human" | "agent",
  *   domMutations: number,
  *   toolInvocations: number,
  *   verifiedParityMatches: number,
  *   lastRejectionParity: string,
  *   schemaDriftMode: boolean,
  *   driftBreakDetected: boolean,
+ *   pendingPromptLabel: string | null,
  *   traceEvents: TraceEntry[],
  *   httpWireLog: HttpWireEntry[],
  *   registeredTools: Map<string, RegisteredToolDescriptor>,
@@ -150,14 +160,17 @@ function formatElementTree(el, depth = 0) {
 const appState = {
   activeHumanAction: ACTION_NAMES[0],
   activeToolName: ACTION_NAMES[0],
-  domState: createInitialState(),
-  toolState: createInitialState(),
+  orderState: initialOrderState,
+  domHash: initialHash,
+  toolHash: initialHash,
+  lastDriver: "seed",
   domMutations: 0,
   toolInvocations: 0,
   verifiedParityMatches: 0,
-  lastRejectionParity: "n/a",
+  lastRejectionParity: "synced",
   schemaDriftMode: false,
   driftBreakDetected: false,
+  pendingPromptLabel: null,
   traceEvents: [],
   httpWireLog: [],
   registeredTools: new Map(),
@@ -165,29 +178,60 @@ const appState = {
   schemaResponseCache: null,
 };
 
-// DOM References
 const dom = {
+  // Order card
+  orderStatusBadge: requireEl("order-status-badge"),
+  orderDeliveredTag: requireEl("order-delivered-tag"),
+  orderResolutionBanner: requireEl("order-resolution-banner"),
+  orderResolutionLead: requireEl("order-resolution-lead"),
+  orderResolutionText: requireEl("order-resolution-text"),
+  lastDriverPill: requireEl("last-driver-pill"),
+  orderLiveHash: requireEl("order-live-hash"),
+  orderItemsTbody: requireEl("order-items-tbody"),
+  orderTicketsBar: requireEl("order-tickets-bar"),
+  orderTicketsList: requireEl("order-tickets-list"),
+
+  // Human form pane
   tabsContainer: requireEl("human-action-tabs"),
   formStage: requireEl("human-form-stage"),
   invokerSupportPill: requireEl("invoker-support-pill"),
-  driftToggleBtn: requireTypedEl("drift-toggle-btn", HTMLButtonElement),
   driftWarningBanner: requireEl("drift-warning-banner"),
-  submitDriftedUrgentBtn: requireTypedEl("btn-submit-drifted-urgent", HTMLButtonElement),
+  driftBannerDetail: requireEl("drift-banner-detail"),
   nativeParityStrip: requireEl("native-parity-strip"),
   schemaPopover: requireEl("schema-popover"),
   schemaPopoverTrigger: requireTypedEl("schema-popover-trigger", HTMLButtonElement),
   popoverActionDesc: requireEl("popover-action-desc"),
   popoverActionMeta: requireEl("popover-action-meta"),
-  taskBoardList: requireTypedEl("task-board-list", HTMLUListElement),
-  activeTaskCount: requireEl("active-task-count"),
-  archivedTaskCount: requireEl("archived-task-count"),
+
+  // WebMCP comparator pane
   webmcpRuntimePill: requireEl("webmcp-runtime-pill"),
-  stickyParityBar: requireEl("sticky-parity-bar"),
-  stickyDomHash: requireEl("sticky-dom-hash"),
-  stickyToolHash: requireEl("sticky-tool-hash"),
-  stickyHashEq: requireEl("sticky-hash-eq"),
-  stickyParityStatus: requireEl("sticky-parity-status"),
-  stickyDriftPill: requireEl("sticky-drift-pill"),
+  parityDriftCard: requireEl("parity-drift-card"),
+  driftStatusDot: requireEl("drift-status-dot"),
+  driftStatusTitle: requireEl("drift-status-title"),
+  driftStatusDesc: requireEl("drift-status-desc"),
+  driftToggleBtn: requireTypedEl("drift-toggle-btn", HTMLButtonElement),
+  driftDiffBox: requireEl("drift-diff-box"),
+  driftUiSpec: requireEl("drift-ui-spec"),
+  driftAgentSpec: requireEl("drift-agent-spec"),
+  agentPresetList: requireEl("agent-preset-list"),
+  agentResultCard: requireEl("agent-result-card"),
+  agentResultLabel: requireEl("agent-result-label"),
+  agentHttpBadge: requireEl("agent-http-badge"),
+  agentResultSummary: requireEl("agent-result-summary"),
+  agentPayloadCode: requireEl("agent-payload-code"),
+
+  // Manual WebMCP console
+  toolSelect: requireTypedEl("webmcp-tool-select", HTMLSelectElement),
+  toolAnnotations: requireEl("webmcp-tool-annotations"),
+  argsEditor: requireTypedEl("webmcp-args-editor", HTMLTextAreaElement),
+  webmcpErrorBox: requireEl("webmcp-error-box"),
+  webmcpExecuteBtn: requireTypedEl("webmcp-execute-btn", HTMLButtonElement),
+  edgeValidateBtn: requireTypedEl("edge-validate-btn", HTMLButtonElement),
+  loadToolExampleBtn: requireTypedEl("load-tool-example-btn", HTMLButtonElement),
+  copyFormToJsonBtn: requireTypedEl("copy-form-to-json-btn", HTMLButtonElement),
+
+  // Under-the-hood drawer
+  drawerParityPill: requireEl("drawer-parity-pill"),
   parityCard: requireEl("parity-card"),
   parityStatusBadge: requireEl("parity-status-badge"),
   domStateHash: requireEl("dom-state-hash"),
@@ -197,31 +241,20 @@ const dom = {
   toolActionCount: requireEl("tool-action-count"),
   parityMatchCount: requireEl("parity-match-count"),
   rejectionParityStatus: requireEl("rejection-parity-status"),
-  toolSelect: requireTypedEl("webmcp-tool-select", HTMLSelectElement),
-  toolAnnotations: requireEl("webmcp-tool-annotations"),
-  argsEditor: requireTypedEl("webmcp-args-editor", HTMLTextAreaElement),
-  webmcpErrorBox: requireEl("webmcp-error-box"),
-  webmcpExecuteBtn: requireTypedEl("webmcp-execute-btn", HTMLButtonElement),
-  edgeValidateBtn: requireTypedEl("edge-validate-btn", HTMLButtonElement),
-  loadToolExampleBtn: requireTypedEl("load-tool-example-btn", HTMLButtonElement),
-  copyFormToJsonBtn: requireTypedEl("copy-form-to-json-btn", HTMLButtonElement),
   traceFeed: requireTypedEl("trace-feed", HTMLOListElement),
   traceCount: requireEl("trace-count"),
   wireSchemaView: requireEl("wire-schema-view"),
   wireDomSnapshotView: requireEl("wire-dom-snapshot-view"),
   wireHttpLogView: requireEl("wire-http-log-view"),
   blueprintSchemaSource: requireEl("blueprint-schema-source"),
-  tryHumanSubmitBtn: requireTypedEl("try-human-submit", HTMLButtonElement),
-  tryWebMcpInvokeBtn: requireTypedEl("try-webmcp-invoke", HTMLButtonElement),
-  tryValidationErrorBtn: requireTypedEl("try-validation-error", HTMLButtonElement),
-  tryConditionalFalsifyBtn: requireTypedEl("try-conditional-falsify", HTMLButtonElement),
-  syncToolToDomBtn: requireTypedEl("sync-tool-to-dom-btn", HTMLButtonElement),
-  resetDialog: requireTypedEl("reset-board-dialog", HTMLDialogElement),
+
+  // Reset modal
+  resetDialog: requireTypedEl("reset-order-dialog", HTMLDialogElement),
   confirmResetBtn: requireTypedEl("confirm-reset-btn", HTMLButtonElement),
 };
 
 /**
- * Configure iframe embed compact mode and ResizeObserver height bridge.
+ * Configure iframe embed compact mode and ResizeObserver height bridge (`aifocus:lab-height`).
  */
 function setupEmbedBridge() {
   let isFramed = false;
@@ -265,7 +298,7 @@ function setupEmbedBridge() {
 }
 
 /**
- * Polyfill Invoker Commands (commandfor / command) strictly when native HTMLButtonElement.prototype.commandForElement is absent.
+ * Polyfill Invoker Commands (commandfor / command) when native HTMLButtonElement.prototype.commandForElement is absent.
  */
 function setupInvokerCommandsFallback() {
   const hasNativeInvoker = "commandForElement" in HTMLButtonElement.prototype;
@@ -273,7 +306,7 @@ function setupInvokerCommandsFallback() {
 
   dom.invokerSupportPill.textContent = hasNativeInvoker
     ? "Invoker Commands: native button[commandfor] active"
-    : "Invoker Commands: CommandEvent JS fallback active (native commandForElement absent)";
+    : "Invoker Commands: CommandEvent JS fallback active";
 
   const globalRef = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (globalThis));
   if (!globalRef.CommandEvent) {
@@ -321,15 +354,6 @@ function setupInvokerCommandsFallback() {
       return;
     }
 
-    if (command === "show-popover") {
-      if (hasNativePopover && typeof target.showPopover === "function") {
-        target.showPopover();
-      } else {
-        target.classList.add(":popover-open");
-      }
-      return;
-    }
-
     if (command === "hide-popover") {
       if (hasNativePopover && typeof target.hidePopover === "function") {
         target.hidePopover();
@@ -363,12 +387,152 @@ function setupInvokerCommandsFallback() {
 }
 
 /**
+ * Resolve the effective field list rendered into the HTML form, applying DRIFT_SPECS when Parity Drift Mode is ON.
+ * @param {string} actionName
+ * @returns {Array<{ field: FieldDefinition, canonicalName: string, isRenamed: boolean, isAdded: boolean, forcedRequired: boolean }>}
+ */
+function getEffectiveFormFields(actionName) {
+  const action = ACTION_DEFINITIONS[actionName];
+  if (!action) return [];
+  const drift = appState.schemaDriftMode ? DRIFT_SPECS[actionName] : undefined;
+
+  /** @type {Array<{ field: FieldDefinition, canonicalName: string, isRenamed: boolean, isAdded: boolean, forcedRequired: boolean }>} */
+  const list = action.fields.map((field) => {
+    const renamed = drift?.renamedFields[field.name];
+    const forcedRequired = Boolean(drift?.alwaysRequireExistingFields?.includes(field.name));
+    if (!renamed && !forcedRequired) {
+      return {
+        field,
+        canonicalName: field.name,
+        isRenamed: false,
+        isAdded: false,
+        forcedRequired: false,
+      };
+    }
+    return {
+      field: {
+        ...field,
+        name: renamed ?? field.name,
+        required: forcedRequired ? true : field.required,
+        visibleWhen: forcedRequired ? undefined : field.visibleWhen,
+      },
+      canonicalName: field.name,
+      isRenamed: Boolean(renamed),
+      isAdded: false,
+      forcedRequired,
+    };
+  });
+
+  if (drift && drift.addedRequiredFields.length > 0) {
+    for (const added of drift.addedRequiredFields) {
+      list.push({
+        field: added,
+        canonicalName: added.name,
+        isRenamed: false,
+        isAdded: true,
+        forcedRequired: true,
+      });
+    }
+  }
+
+  return list;
+}
+
+/**
  * @param {string} actionName
  * @returns {HTMLFormElement | null}
  */
 function getFormElement(actionName) {
   const el = document.getElementById(`human-form-${actionName}`);
   return el instanceof HTMLFormElement ? el : null;
+}
+
+/**
+ * Show/hide conditional form fields based on `visibleWhen` and keep `disabled`/`required` aligned.
+ * @param {HTMLFormElement} form
+ * @param {string} actionName
+ */
+function syncConditionalFields(form, actionName) {
+  const action = ACTION_DEFINITIONS[actionName];
+  if (!action) return;
+  const drift = appState.schemaDriftMode ? DRIFT_SPECS[actionName] : undefined;
+
+  const conditionalGroups = form.querySelectorAll(".field-group[data-visible-field]");
+  for (const el of conditionalGroups) {
+    const group = /** @type {HTMLElement} */ (el);
+    const controllerCanonical = group.dataset.visibleField ?? "";
+    const expectedVal = group.dataset.visibleEquals ?? "";
+    const controllerName = drift?.renamedFields[controllerCanonical] ?? controllerCanonical;
+    const controllerEl = form.elements.namedItem(controllerName);
+    let currentVal = "";
+    if (controllerEl instanceof HTMLInputElement || controllerEl instanceof HTMLSelectElement) {
+      currentVal = controllerEl.value;
+    }
+
+    const shouldShow = currentVal === expectedVal;
+    group.hidden = !shouldShow;
+
+    const fieldName = group.dataset.fieldName ?? "";
+    const inputEl = form.elements.namedItem(fieldName);
+    if (inputEl instanceof HTMLInputElement || inputEl instanceof HTMLSelectElement) {
+      inputEl.disabled = !shouldShow;
+      inputEl.required = shouldShow;
+      if (!shouldShow) {
+        inputEl.setCustomValidity("");
+        inputEl.removeAttribute("aria-invalid");
+        inputEl.classList.remove("user-invalid-fallback");
+        const errEl = document.getElementById(`err-${actionName}-${fieldName}`);
+        if (errEl) {
+          errEl.textContent = "";
+          errEl.hidden = true;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Extract canonical FormData args from a form, translating drifted UI v2 field names back to canonical keys
+ * so the Human Form still updates the live order even when drifted, while flagging drift against WebMCP.
+ * @param {HTMLFormElement} form
+ * @param {string} actionName
+ */
+function extractFormSubmissionArgs(form, actionName) {
+  const fd = new FormData(form);
+  if (!appState.schemaDriftMode) {
+    return {
+      rawFormArgs: coerceFormData(actionName, fd),
+      canonicalArgs: coerceFormData(actionName, fd),
+      usedDriftedUi: false,
+    };
+  }
+
+  const drift = DRIFT_SPECS[actionName];
+  /** @type {Record<string, unknown>} */
+  const rawRecord = {};
+  for (const [k, v] of fd.entries()) {
+    rawRecord[k] = typeof v === "string" ? v.trim() : v;
+  }
+
+  /** @type {Record<string, unknown>} */
+  const mappedRecord = { ...rawRecord };
+  if (drift) {
+    for (const [canonicalName, driftedName] of Object.entries(drift.renamedFields)) {
+      if (driftedName in mappedRecord) {
+        mappedRecord[canonicalName] = mappedRecord[driftedName];
+        delete mappedRecord[driftedName];
+      }
+    }
+    for (const added of drift.addedRequiredFields) {
+      delete mappedRecord[added.name];
+    }
+  }
+
+  return {
+    rawFormArgs: rawRecord,
+    canonicalArgs: coerceFormData(actionName, mappedRecord),
+    usedDriftedUi: true,
+  };
 }
 
 /**
@@ -391,22 +555,54 @@ function selectHumanAction(actionName) {
   }
 
   renderSchemaPopover();
+  renderDriftBannerForAction(actionName);
+
   const activeForm = getFormElement(actionName);
   if (activeForm) {
+    syncConditionalFields(activeForm, actionName);
     evaluateNativeVsSchemaParity(activeForm, actionName);
   }
   renderWireSnapshots();
 }
 
 /**
+ * Populate a Human Form's controls from a canonical args object so users see 1:1 mapping
+ * when an AI agent drives the page via WebMCP.
+ * @param {string} actionName
+ * @param {Record<string, unknown>} args
+ */
+function syncFormFromCanonicalArgs(actionName, args) {
+  const form = getFormElement(actionName);
+  const action = ACTION_DEFINITIONS[actionName];
+  if (!form || !action) return;
+  const drift = appState.schemaDriftMode ? DRIFT_SPECS[actionName] : undefined;
+
+  for (const field of action.fields) {
+    const controlName = drift?.renamedFields[field.name] ?? field.name;
+    const control = form.elements.namedItem(controlName);
+    if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) continue;
+    const val = args[field.name];
+    if (val !== undefined && val !== null) {
+      control.value = String(val);
+    } else if (!field.required) {
+      control.value = "";
+    }
+  }
+
+  syncConditionalFields(form, actionName);
+  evaluateNativeVsSchemaParity(form, actionName);
+}
+
+/**
  * @param {string} actionName
  */
 function resetFormFields(actionName) {
-  const action = ACTION_DEFINITIONS[actionName];
   const form = getFormElement(actionName);
-  if (!action || !form) return;
+  if (!form) return;
+  const fields = getEffectiveFormFields(actionName);
 
-  for (const field of action.fields) {
+  for (const item of fields) {
+    const field = item.field;
     const control = form.elements.namedItem(field.name);
     if (!control) continue;
     if (control instanceof HTMLInputElement && control.type === "checkbox") {
@@ -418,7 +614,7 @@ function resetFormFields(actionName) {
     }
     if (control instanceof HTMLElement) {
       control.removeAttribute("aria-invalid");
-      control.classList.remove("user-invalid-fallback", "user-valid-fallback");
+      control.classList.remove("user-invalid-fallback");
     }
     const errEl = document.getElementById(`err-${actionName}-${field.name}`);
     if (errEl) {
@@ -432,6 +628,8 @@ function resetFormFields(actionName) {
     clearNode(summary);
     summary.hidden = true;
   }
+
+  syncConditionalFields(form, actionName);
   evaluateNativeVsSchemaParity(form, actionName);
 }
 
@@ -440,9 +638,8 @@ function resetFormFields(actionName) {
  * @param {string} actionName
  */
 function clearFormErrors(form, actionName) {
-  const action = ACTION_DEFINITIONS[actionName];
-  if (!action) return;
-  for (const field of action.fields) {
+  for (const item of getEffectiveFormFields(actionName)) {
+    const field = item.field;
     const control = form.elements.namedItem(field.name);
     if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement) {
       control.setCustomValidity("");
@@ -473,6 +670,7 @@ function clearFormErrors(form, actionName) {
  */
 function applyFormErrors(form, actionName, errors, prefixLabel = "Validation rejected:") {
   clearFormErrors(form, actionName);
+  const drift = appState.schemaDriftMode ? DRIFT_SPECS[actionName] : undefined;
 
   const summary = form.querySelector(".error-summary");
   if (summary instanceof HTMLElement) {
@@ -492,7 +690,8 @@ function applyFormErrors(form, actionName, errors, prefixLabel = "Validation rej
   /** @type {{ focus: () => void } | null} */
   let firstInvalidControl = null;
   for (const issue of errors) {
-    const control = form.elements.namedItem(issue.field);
+    const controlName = drift?.renamedFields[issue.field] ?? issue.field;
+    const control = form.elements.namedItem(controlName);
     if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement) {
       control.setCustomValidity(issue.message);
     }
@@ -501,7 +700,7 @@ function applyFormErrors(form, actionName, errors, prefixLabel = "Validation rej
       control.classList.add("user-invalid-fallback");
       if (!firstInvalidControl) firstInvalidControl = control;
     }
-    const errEl = document.getElementById(`err-${actionName}-${issue.field}`);
+    const errEl = document.getElementById(`err-${actionName}-${controlName}`);
     if (errEl) {
       errEl.textContent = `${issue.message} (${issue.code})`;
       errEl.hidden = false;
@@ -512,61 +711,50 @@ function applyFormErrors(form, actionName, errors, prefixLabel = "Validation rej
 }
 
 /**
- * Compare raw native HTML5 constraint validation (`form.checkValidity()`) against canonical
- * `validateActionArgs()`, surfacing whitespace-only or conditional `if/then` divergences.
+ * Compare native HTML5 `form.checkValidity()` against canonical `validateActionArgs()`.
  * @param {HTMLFormElement} form
  * @param {string} actionName
- * @returns {{ rawNativeValid: boolean, schemaValid: boolean, diverged: boolean, summary: string }}
  */
 function evaluateNativeVsSchemaParity(form, actionName) {
   const action = ACTION_DEFINITIONS[actionName];
-  if (!action) {
-    return { rawNativeValid: true, schemaValid: true, diverged: false, summary: "" };
-  }
+  if (!action) return;
 
-  // Temporarily clear customValidity to measure raw HTML5 constraint validation
-  for (const field of action.fields) {
-    const control = form.elements.namedItem(field.name);
+  for (const item of getEffectiveFormFields(actionName)) {
+    const control = form.elements.namedItem(item.field.name);
     if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement) {
       control.setCustomValidity("");
     }
   }
 
   const rawNativeValid = form.checkValidity();
-  const coerced = coerceFormData(actionName, new FormData(form));
-  const schemaValidation = validateActionArgs(actionName, coerced);
+  const { canonicalArgs } = extractFormSubmissionArgs(form, actionName);
+  const schemaValidation = validateActionArgs(actionName, canonicalArgs);
   const schemaValid = schemaValidation.valid;
   const diverged = rawNativeValid !== schemaValid;
 
-  let summary;
   if (appState.schemaDriftMode) {
-    summary = `DRIFT MODE: raw form.checkValidity()=${rawNativeValid} vs canonical validateActionArgs()=${schemaValid} (DOM constraints intentionally mutated).`;
+    dom.nativeParityStrip.textContent = `PARITY DRIFT ACTIVE — UI form expects v2 fields while decoupled WebMCP tool still emits v1 schema.`;
   } else if (diverged) {
     const codes = schemaValidation.errors.map((e) => `${e.field}:${e.code}`).join(", ");
-    summary = `FALSIFICATION SIGNAL — raw HTML5 checkValidity()=${rawNativeValid}, canonical validateActionArgs()=${schemaValid} [${codes || "mismatch"}]. Bridged via setCustomValidity().`;
+    dom.nativeParityStrip.textContent = `Native checkValidity()=${rawNativeValid} vs canonical validateActionArgs()=${schemaValid} [${codes}] — bridged via setCustomValidity().`;
   } else {
-    summary = `Native HTML5 form.checkValidity()=${rawNativeValid} matches canonical validateActionArgs()=${schemaValid} for ${actionName}.`;
+    dom.nativeParityStrip.textContent = `Native HTML5 form.checkValidity()=${rawNativeValid} matches canonical validateActionArgs()=${schemaValid} for ${actionName}.`;
   }
-
-  dom.nativeParityStrip.textContent = summary;
   dom.nativeParityStrip.classList.toggle("is-diverged", diverged || appState.schemaDriftMode);
 
-  // Sync canonical errors back into customValidity on fields with errors so :user-invalid stays aligned
+  const drift = appState.schemaDriftMode ? DRIFT_SPECS[actionName] : undefined;
   for (const issue of schemaValidation.errors) {
-    const control = form.elements.namedItem(issue.field);
+    const controlName = drift?.renamedFields[issue.field] ?? issue.field;
+    const control = form.elements.namedItem(controlName);
     if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement) {
       control.setCustomValidity(issue.message);
     }
   }
-
-  return { rawNativeValid, schemaValid, diverged, summary };
 }
 
 /**
  * Dynamically generate ARIA-accessible semantic HTML forms + declarative WebMCP attributes
- * from ACTION_DEFINITIONS. When Schema Drift Mode is enabled, intentionally diverges only
- * the DOM form (adding UI-only enum "urgent" and relaxing title minlength) without touching
- * ACTION_DEFINITIONS / WebMCP / Edge Worker.
+ * from ACTION_DEFINITIONS (with conditional visibleWhen fields and Parity Drift mutations when active).
  */
 function buildHumanForms() {
   clearNode(dom.tabsContainer);
@@ -574,20 +762,20 @@ function buildHumanForms() {
 
   for (const actionName of ACTION_NAMES) {
     const action = ACTION_DEFINITIONS[actionName];
-    const isFirst = actionName === appState.activeHumanAction;
+    const isActive = actionName === appState.activeHumanAction;
 
     const tabBtn = createEl("button", {
       type: "button",
       role: "tab",
       className: "tab-btn",
       id: `tab-${actionName}`,
-      "aria-selected": String(isFirst),
+      "aria-selected": String(isActive),
       "aria-controls": `human-form-${actionName}`,
-      tabindex: isFirst ? "0" : "-1",
+      tabindex: isActive ? "0" : "-1",
       commandfor: "human-form-stage",
       command: "--select-action",
       dataset: { action: actionName },
-      textContent: action.name,
+      textContent: action.label,
     });
     dom.tabsContainer.appendChild(tabBtn);
 
@@ -598,7 +786,7 @@ function buildHumanForms() {
         method: "post",
         action: "/api/validate-action",
         novalidate: true,
-        hidden: !isFirst,
+        hidden: !isActive,
         dataset: { action: actionName },
         toolname: action.name,
         tooldescription: action.description,
@@ -607,54 +795,74 @@ function buildHumanForms() {
     );
 
     const metaBar = createEl("div", { className: "form-meta-bar" }, [
-      createEl("span", { textContent: `toolname="${action.name}"` }),
+      createEl("span", { textContent: `<form toolname="${action.name}">` }),
       createEl("span", {
-        textContent: action.conditionalRules?.length
-          ? "JSON Schema if/then conditional rules active"
-          : action.toolautosubmit
-            ? "toolautosubmit: enabled"
-            : "toolautosubmit: omitted (confirmation required)",
+        textContent: appState.schemaDriftMode
+          ? "DRIFTED UI v2 (sync broken)"
+          : action.conditionalRules?.length
+            ? "Conditional if/then fields active"
+            : "Single-source schema synced",
       }),
     ]);
     form.appendChild(metaBar);
 
-    for (const field of action.fields) {
+    const effectiveFields = getEffectiveFormFields(actionName);
+    for (const item of effectiveFields) {
+      const field = item.field;
       const inputId = `field-${actionName}-${field.name}`;
       const hintId = `hint-${actionName}-${field.name}`;
       const errId = `err-${actionName}-${field.name}`;
+      const isDrifted = item.isRenamed || item.isAdded || item.forcedRequired;
+      const isConditional = Boolean(field.visibleWhen);
 
-      const group = createEl("div", { className: "field-group" });
+      /** @type {Record<string, string>} */
+      const groupDataset = { fieldName: field.name };
+      if (field.visibleWhen) {
+        groupDataset.visibleField = field.visibleWhen.field;
+        groupDataset.visibleEquals = String(field.visibleWhen.equals);
+      }
+
+      const groupClasses = ["field-group"];
+      if (isConditional) groupClasses.push("is-conditional");
+      if (isDrifted) groupClasses.push("is-drifted-field");
+
+      const group = createEl("div", {
+        className: groupClasses.join(" "),
+        dataset: groupDataset,
+      });
+
+      const labelChildren = [
+        field.label,
+        field.required ? createEl("span", { className: "req-mark", textContent: "*required" }) : null,
+        isConditional
+          ? createEl("span", {
+              className: "conditional-tag",
+              textContent: `if ${field.visibleWhen?.field}="${String(field.visibleWhen?.equals)}"`,
+            })
+          : null,
+        isDrifted
+          ? createEl("span", {
+              className: "drifted-field-tag",
+              textContent: item.isRenamed
+                ? `DRIFT: renamed from ${item.canonicalName}`
+                : item.isAdded
+                  ? "DRIFT: UI-only required field"
+                  : "DRIFT: now always required",
+            })
+          : null,
+      ];
+
+      const label = createEl("label", { for: inputId }, labelChildren);
       const hint = createEl("span", {
         id: hintId,
         className: "field-hint",
         textContent: field.description,
       });
 
-      if (field.type === "boolean") {
-        group.appendChild(hint);
-        const input = createEl("input", {
-          type: "checkbox",
-          id: inputId,
-          name: field.name,
-          checked: Boolean(field.default),
-          required: field.required,
-          "aria-describedby": hintId,
-          "aria-errormessage": errId,
-          toolparamdescription: field.description,
-        });
-        const label = createEl("label", { for: inputId }, [
-          field.label,
-          field.required ? createEl("span", { className: "req-mark", textContent: "*required" }) : null,
-        ]);
-        group.appendChild(createEl("div", { className: "checkbox-row" }, [input, label]));
-      } else if (Array.isArray(field.enum)) {
-        const label = createEl("label", { for: inputId }, [
-          field.label,
-          field.required ? createEl("span", { className: "req-mark", textContent: "*required" }) : null,
-        ]);
-        group.appendChild(label);
-        group.appendChild(hint);
+      group.appendChild(label);
+      group.appendChild(hint);
 
+      if (Array.isArray(field.enum)) {
         const select = /** @type {HTMLSelectElement} */ (
           /** @type {unknown} */ (
             createEl("select", {
@@ -667,44 +875,18 @@ function buildHumanForms() {
             })
           )
         );
-
-        if (!field.required) {
-          select.appendChild(createEl("option", { value: "", textContent: "-- Keep current --" }));
-        }
         for (const optionVal of field.enum) {
+          const optLabel = field.enumLabels?.[optionVal] ?? optionVal;
           const opt = /** @type {HTMLOptionElement} */ (
-            createEl("option", { value: optionVal, textContent: optionVal })
+            createEl("option", { value: optionVal, textContent: optLabel })
           );
           if (field.default === optionVal) {
             opt.selected = true;
           }
           select.appendChild(opt);
         }
-
-        // Intentional UI-only schema drift when Parity Drift Toggle is enabled
-        if (
-          appState.schemaDriftMode &&
-          field.name === "priority" &&
-          (actionName === "add_item" || actionName === "update_priority")
-        ) {
-          const driftedOpt = /** @type {HTMLOptionElement} */ (
-            createEl("option", {
-              value: "urgent",
-              textContent: "urgent (UI-ONLY DRIFT — rejected by WebMCP & Edge)",
-            })
-          );
-          select.appendChild(driftedOpt);
-        }
-
         group.appendChild(select);
       } else if (field.type === "integer") {
-        const label = createEl("label", { for: inputId }, [
-          field.label,
-          field.required ? createEl("span", { className: "req-mark", textContent: "*required" }) : null,
-        ]);
-        group.appendChild(label);
-        group.appendChild(hint);
-
         const input = createEl("input", {
           type: "number",
           step: "1",
@@ -721,18 +903,6 @@ function buildHumanForms() {
         });
         group.appendChild(input);
       } else {
-        const label = createEl("label", { for: inputId }, [
-          field.label,
-          field.required ? createEl("span", { className: "req-mark", textContent: "*required" }) : null,
-        ]);
-        group.appendChild(label);
-        group.appendChild(hint);
-
-        const effectiveMinLength =
-          appState.schemaDriftMode && actionName === "add_item" && field.name === "title"
-            ? 1
-            : field.minLength;
-
         const input = createEl("input", {
           type: "text",
           id: inputId,
@@ -740,10 +910,7 @@ function buildHumanForms() {
           value: field.default !== undefined ? String(field.default) : "",
           placeholder: field.placeholder ?? "",
           required: field.required,
-          minlength:
-            typeof effectiveMinLength === "number" && effectiveMinLength > 0
-              ? effectiveMinLength
-              : undefined,
+          minlength: typeof field.minLength === "number" && field.minLength > 0 ? field.minLength : undefined,
           maxlength: typeof field.maxLength === "number" ? field.maxLength : undefined,
           pattern: field.pattern ?? undefined,
           "aria-describedby": hintId,
@@ -788,10 +955,10 @@ function buildHumanForms() {
 
     form.addEventListener("submit", (event) => {
       event.preventDefault();
+      syncConditionalFields(form, actionName);
       evaluateNativeVsSchemaParity(form, actionName);
-      const formData = new FormData(form);
-      const args = coerceFormData(actionName, formData);
-      const outcome = handleHumanSubmission(actionName, args);
+      const { rawFormArgs, canonicalArgs, usedDriftedUi } = extractFormSubmissionArgs(form, actionName);
+      const outcome = handleHumanSubmission(actionName, canonicalArgs, rawFormArgs, usedDriftedUi);
 
       const submitEvent = /** @type {SubmitEvent & { agentInvoked?: boolean, respondWith?: (p: Promise<unknown>) => void }} */ (
         event
@@ -807,6 +974,7 @@ function buildHumanForms() {
       }
     });
 
+    syncConditionalFields(form, actionName);
     dom.formStage.appendChild(form);
   }
 }
@@ -825,11 +993,16 @@ function wireFormStageDelegatedListeners() {
     const actionName = form.dataset.action;
     if (!actionName) return;
 
+    syncConditionalFields(form, actionName);
     evaluateNativeVsSchemaParity(form, actionName);
 
-    const coerced = coerceFormData(actionName, new FormData(form));
-    const validation = validateActionArgs(actionName, coerced);
-    const fieldIssue = validation.errors.find((e) => e.field === target.name);
+    const { canonicalArgs } = extractFormSubmissionArgs(form, actionName);
+    const validation = validateActionArgs(actionName, canonicalArgs);
+    const drift = appState.schemaDriftMode ? DRIFT_SPECS[actionName] : undefined;
+    const canonicalFieldName =
+      Object.entries(drift?.renamedFields ?? {}).find(([, drifted]) => drifted === target.name)?.[0] ??
+      target.name;
+    const fieldIssue = validation.errors.find((e) => e.field === canonicalFieldName);
 
     const isNativeUserInvalidSupported = CSS.supports("selector(:user-invalid)");
     const invalid =
@@ -866,7 +1039,6 @@ function wireFormStageDelegatedListeners() {
     }
   });
 
-  // Unified Invoker Command listener directly on #human-form-stage
   dom.formStage.addEventListener("command", (event) => {
     const cmdEvent = /** @type {Event & { command?: string, source?: Element | null }} */ (event);
     const cmd = cmdEvent.command;
@@ -879,31 +1051,6 @@ function wireFormStageDelegatedListeners() {
     if (cmd === "--reset-form" && source instanceof HTMLElement) {
       const actionName = source.dataset.action;
       if (actionName) resetFormFields(actionName);
-      return;
-    }
-    if (cmd === "--target-task" && source instanceof HTMLElement) {
-      const taskId = source.dataset.taskId;
-      if (!taskId) return;
-      const targetAction =
-        appState.activeHumanAction === "assign_owner" ||
-        appState.activeHumanAction === "escalate_incident"
-          ? appState.activeHumanAction
-          : "update_priority";
-      selectHumanAction(targetAction);
-      const form = getFormElement(targetAction);
-      const idInput = form?.elements.namedItem("id");
-      if (idInput instanceof HTMLInputElement) {
-        idInput.value = taskId;
-        idInput.focus();
-      }
-      selectWebMcpTool(targetAction);
-      try {
-        const parsed = /** @type {Record<string, unknown>} */ (JSON.parse(dom.argsEditor.value));
-        parsed.id = taskId;
-        dom.argsEditor.value = JSON.stringify(parsed, null, 2);
-      } catch {
-        // Keep current editor text if invalid JSON
-      }
     }
   });
 }
@@ -916,7 +1063,7 @@ function renderSchemaPopover() {
 
   const metaEntries = [
     ["toolname", action.name],
-    ["toolautosubmit", action.toolautosubmit ? "true (safe reversible action)" : "omitted (requires review)"],
+    ["toolautosubmit", action.toolautosubmit ? "true (safe reversible exchange)" : "omitted (review required)"],
     [
       "annotations",
       `readOnly=${action.annotations.readOnlyHint}, destructive=${action.annotations.destructiveHint}, idempotent=${action.annotations.idempotentHint}`,
@@ -943,87 +1090,121 @@ function renderSchemaPopover() {
 }
 
 /**
- * Execute a Human DOM form submission against domState.
- * When Schema Drift Mode is active and the DOM form accepts an unbacked UI-only value
- * (such as priority="urgent"), demonstrate what breaks: the drifted DOM applies the UI-only
- * state while canonical WebMCP & Edge /api/validate-action reject it, breaking hash parity.
+ * Update drift diff summary for the currently active action.
  * @param {string} actionName
- * @param {Record<string, unknown>} args
  */
-function handleHumanSubmission(actionName, args) {
-  const form = getFormElement(actionName);
-  const beforeHash = hashState(appState.domState);
-  const outcome = executeAction(appState.domState, actionName, args);
+function renderDriftBannerForAction(actionName) {
+  const drift = DRIFT_SPECS[actionName] ?? DRIFT_SPECS.request_refund;
+  dom.driftBannerDetail.textContent = drift.summary;
 
-  // Live Schema Drift demonstration: UI accepted "urgent" (or relaxed title length), canonical schema rejected it
-  if (
-    !outcome.ok &&
-    appState.schemaDriftMode &&
-    (actionName === "add_item" || actionName === "update_priority") &&
-    args.priority === "urgent"
-  ) {
-    const driftedState = /** @type {BoardState} */ (JSON.parse(JSON.stringify(appState.domState)));
-    if (actionName === "add_item") {
-      const id = `TASK-${String(driftedState.nextSequence).padStart(3, "0")}`;
-      driftedState.nextSequence += 1;
-      driftedState.items.push({
-        id,
-        title: String(args.title || "Drifted UI task"),
-        priority: /** @type {any} */ ("urgent"),
-        status: "open",
-        owner: String(args.owner || "unassigned"),
-        note: "[UI-ONLY DRIFT: rejected by WebMCP & Edge]",
-      });
-    } else {
-      const target = driftedState.items.find((i) => i.id === String(args.id));
-      if (target) {
-        target.priority = /** @type {any} */ ("urgent");
-        target.note = "[UI-ONLY DRIFT: rejected by WebMCP & Edge]";
+  const renamedPairs = Object.entries(drift.renamedFields)
+    .map(([oldK, newK]) => `${oldK} -> ${newK}`)
+    .join(", ");
+  const addedNames = [
+    ...(drift.alwaysRequireExistingFields ?? []),
+    ...drift.addedRequiredFields.map((f) => f.name),
+  ];
+  dom.driftUiSpec.textContent = [
+    renamedPairs ? `Renamed: ${renamedPairs}` : null,
+    addedNames.length ? `Required: ${addedNames.join(", ")}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const oldKeys = Object.keys(drift.renamedFields).join(", ");
+  dom.driftAgentSpec.textContent = `Sends stale v1 key "${oldKeys}" -> rejected with 400 PARITY_DRIFT_ERROR`;
+}
+
+/**
+ * Render the live Agent Execution Result panel.
+ * @param {{
+ *   statusBadge: string,
+ *   ok: boolean,
+ *   label: string,
+ *   summary: string,
+ *   payload: unknown
+ * }} info
+ */
+function renderAgentResult(info) {
+  dom.agentResultCard.classList.remove("is-ok", "is-error");
+  dom.agentHttpBadge.classList.remove("is-ok", "is-error");
+  dom.agentResultCard.classList.add(info.ok ? "is-ok" : "is-error");
+  dom.agentHttpBadge.classList.add(info.ok ? "is-ok" : "is-error");
+
+  dom.agentResultLabel.textContent = info.label;
+  dom.agentHttpBadge.textContent = info.statusBadge;
+  dom.agentResultSummary.textContent = info.summary;
+  highlightElement(dom.agentPayloadCode, JSON.stringify(info.payload, null, 2), "json");
+}
+
+/**
+ * Execute a Human Self-Service Form submission against the shared order reducer.
+ * @param {string} actionName
+ * @param {Record<string, unknown>} canonicalArgs
+ * @param {Record<string, unknown>} rawFormArgs
+ * @param {boolean} usedDriftedUi
+ */
+function handleHumanSubmission(actionName, canonicalArgs, rawFormArgs, usedDriftedUi) {
+  const form = getFormElement(actionName);
+  const prevState = appState.orderState;
+  const beforeHash = hashState(prevState);
+
+  // In Drift Mode, ensure drifted UI-only required fields are present on the form
+  if (usedDriftedUi) {
+    const drift = DRIFT_SPECS[actionName];
+    /** @type {ValidationIssue[]} */
+    const driftUiErrors = [];
+    for (const req of drift?.alwaysRequireExistingFields ?? []) {
+      const v = String(rawFormArgs[req] ?? "").trim();
+      if (!v) {
+        driftUiErrors.push({
+          field: req,
+          code: "REQUIRED",
+          message: `Drifted UI v2 requires ${req} unconditionally.`,
+        });
       }
     }
-    driftedState.appliedCount += 1;
-    driftedState.lastAction = { name: `${actionName} (DRIFTED DOM)`, args: /** @type {any} */ ({ ...args }) };
-    appState.domState = driftedState;
-    appState.domMutations += 1;
-    appState.driftBreakDetected = true;
-    appState.lastRejectionParity = "BROKEN BY DRIFT (DOM accepted, WebMCP/Edge rejected)";
-
-    const afterHash = hashState(driftedState);
-    if (form) {
-      clearFormErrors(form, actionName);
+    for (const added of drift?.addedRequiredFields ?? []) {
+      const v = String(rawFormArgs[added.name] ?? "").trim();
+      if (!v) {
+        driftUiErrors.push({
+          field: added.name,
+          code: "REQUIRED",
+          message: `Drifted UI v2 requires ${added.name}.`,
+        });
+      }
     }
-
-    recordTrace({
-      modality: "DRIFTED DOM",
-      action: actionName,
-      ok: true,
-      args,
-      beforeHash,
-      afterHash,
-      errors: [],
-    });
-
-    // Mirror the exact drifted payload into WebMCP & Edge to show live rejection
-    selectWebMcpTool(actionName);
-    dom.argsEditor.value = JSON.stringify(args, null, 2);
-    runRegisteredWebMcpTool(actionName, args);
-    void runEdgeValidationCheck(actionName, args);
-
-    renderAll();
-    return {
-      ok: true,
-      state: driftedState,
-      hash: afterHash,
-      validation: outcome.validation,
-      error: null,
-    };
+    if (driftUiErrors.length > 0) {
+      if (form) {
+        const firstInvalid = applyFormErrors(form, actionName, driftUiErrors);
+        firstInvalid?.focus();
+      }
+      recordTrace({
+        modality: "DRIFTED UI FORM",
+        action: actionName,
+        ok: false,
+        args: rawFormArgs,
+        beforeHash,
+        afterHash: beforeHash,
+        errors: driftUiErrors,
+      });
+      renderAll();
+      return {
+        ok: false,
+        state: prevState,
+        hash: beforeHash,
+        validation: { valid: false, action: actionName, normalizedArgs: {}, errors: driftUiErrors },
+        error: driftUiErrors.map((e) => e.message).join(" "),
+      };
+    }
   }
 
+  const outcome = executeAction(prevState, actionName, canonicalArgs);
   if (!outcome.ok) {
     const errors =
       outcome.validation.errors.length > 0
         ? outcome.validation.errors
-        : [{ field: "id", code: "DOMAIN_ERROR", message: outcome.error ?? "Execution failed." }];
+        : [{ field: "orderId", code: "DOMAIN_ERROR", message: outcome.error ?? "Execution failed." }];
     if (form) {
       const firstInvalid = applyFormErrors(form, actionName, errors);
       firstInvalid?.focus();
@@ -1032,7 +1213,7 @@ function handleHumanSubmission(actionName, args) {
       modality: "HUMAN FORM",
       action: actionName,
       ok: false,
-      args,
+      args: canonicalArgs,
       beforeHash,
       afterHash: beforeHash,
       errors,
@@ -1044,20 +1225,47 @@ function handleHumanSubmission(actionName, args) {
   if (form) {
     clearFormErrors(form, actionName);
   }
-  appState.domState = outcome.state;
-  appState.domMutations += 1;
-  appState.driftBreakDetected = false;
 
-  const toolHash = hashState(appState.toolState);
-  if (outcome.hash === toolHash) {
-    appState.verifiedParityMatches += 1;
+  appState.orderState = outcome.state;
+  appState.lastDriver = "human";
+  appState.domMutations += 1;
+  appState.domHash = outcome.hash;
+
+  if (usedDriftedUi) {
+    // UI v2 updated order state, but decoupled WebMCP tool schema cannot submit the same v2 fields
+    appState.driftBreakDetected = true;
+    appState.lastRejectionParity = "DRIFTED (UI v2 applied; decoupled WebMCP tool out of sync)";
+    renderAgentResult({
+      statusBadge: "DRIFT DETECTED",
+      ok: false,
+      label: `Human UI v2 submitted ${actionName} (WebMCP out of sync)`,
+      summary:
+        "Human form succeeded with drifted UI v2 fields, while the decoupled WebMCP tool still advertises stale v1 fields. Click any AI Agent request to observe 400 PARITY_DRIFT_ERROR.",
+      payload: {
+        uiFormV2Payload: rawFormArgs,
+        decoupledWebMcpTool: `${actionName} (stale v1 schema)`,
+        hashParity: `${appState.domHash} !== ${appState.toolHash}`,
+      },
+    });
+  } else {
+    // Verify identical reducer output through JSON path against same pre-state
+    const shadowToolOutcome = executeAction(prevState, actionName, outcome.validation.normalizedArgs);
+    appState.toolHash = shadowToolOutcome.hash;
+    appState.driftBreakDetected = false;
+    if (outcome.hash === shadowToolOutcome.hash) {
+      appState.verifiedParityMatches += 1;
+      appState.lastRejectionParity = "synced (FormData === WebMCP JSON)";
+    }
+    selectWebMcpTool(actionName);
+    dom.argsEditor.value = JSON.stringify(outcome.validation.normalizedArgs, null, 2);
+    void runEdgeValidationCheck(actionName, outcome.validation.normalizedArgs, false);
   }
 
   recordTrace({
-    modality: "HUMAN FORM",
+    modality: usedDriftedUi ? "DRIFTED UI FORM" : "HUMAN FORM",
     action: actionName,
     ok: true,
-    args: outcome.validation.normalizedArgs,
+    args: usedDriftedUi ? rawFormArgs : outcome.validation.normalizedArgs,
     beforeHash,
     afterHash: outcome.hash,
     errors: [],
@@ -1068,17 +1276,78 @@ function handleHumanSubmission(actionName, args) {
 }
 
 /**
- * Execute a Headless WebMCP tool invocation against toolState.
+ * Execute a WebMCP tool invocation against the shared order reducer (or fail with 400 PARITY_DRIFT_ERROR when drifted).
  * @param {string} toolName
  * @param {unknown} rawArgs
+ * @param {string} [promptLabel]
  */
-function handleWebMcpExecution(toolName, rawArgs) {
+function handleWebMcpExecution(toolName, rawArgs, promptLabel) {
   clearNode(dom.webmcpErrorBox);
   dom.webmcpErrorBox.hidden = true;
 
-  const beforeHash = hashState(appState.toolState);
-  const outcome = executeAction(appState.toolState, toolName, rawArgs);
+  const prevState = appState.orderState;
+  const beforeHash = hashState(prevState);
 
+  // When Parity Drift Mode is ON, the decoupled WebMCP agent sends v1 fields against the drifted UI v2 endpoint -> 400 PARITY_DRIFT_ERROR!
+  if (appState.schemaDriftMode) {
+    const driftCheck = validateDriftedAgentCall(toolName, rawArgs);
+    if (!driftCheck.valid) {
+      appState.driftBreakDetected = true;
+      appState.lastRejectionParity = "400 PARITY_DRIFT_ERROR (decoupled WebMCP tool failed)";
+      const errors = driftCheck.errors;
+
+      dom.webmcpErrorBox.appendChild(
+        createEl("strong", { textContent: "400 PARITY_DRIFT_ERROR — Schema Sync Broken:" }),
+      );
+      dom.webmcpErrorBox.appendChild(
+        createEl(
+          "ul",
+          {},
+          errors.map((issue) =>
+            createEl("li", { textContent: `[${issue.code}] ${issue.field}: ${issue.message}` }),
+          ),
+        ),
+      );
+      dom.webmcpErrorBox.hidden = false;
+
+      renderAgentResult({
+        statusBadge: "400 PARITY_DRIFT_ERROR",
+        ok: false,
+        label: promptLabel ? `Agent Prompt -> ${toolName}` : `WebMCP Tool -> ${toolName}`,
+        summary: errors[0]?.message ?? "Decoupled WebMCP tool payload rejected by drifted UI v2 contract.",
+        payload: {
+          status: 400,
+          errorCode: "PARITY_DRIFT_ERROR",
+          tool: toolName,
+          sentStaleV1Args: rawArgs,
+          errors,
+          fix: 'Click "Restore Single-Source Spec" to re-sync HTML form and WebMCP tool from ACTION_DEFINITIONS.',
+        },
+      });
+
+      recordTrace({
+        modality: "WEBMCP AGENT (DRIFTED)",
+        action: toolName,
+        ok: false,
+        args: rawArgs,
+        beforeHash,
+        afterHash: beforeHash,
+        errors,
+      });
+
+      void runEdgeValidationCheck(toolName, rawArgs, true);
+      renderAll();
+      return {
+        ok: false,
+        state: prevState,
+        hash: beforeHash,
+        validation: driftCheck,
+        error: errors.map((e) => e.message).join(" "),
+      };
+    }
+  }
+
+  const outcome = executeAction(prevState, toolName, rawArgs);
   if (!outcome.ok) {
     const errors =
       outcome.validation.errors.length > 0
@@ -1097,8 +1366,21 @@ function handleWebMcpExecution(toolName, rawArgs) {
     );
     dom.webmcpErrorBox.hidden = false;
 
+    renderAgentResult({
+      statusBadge: "422 VALIDATION_ERROR",
+      ok: false,
+      label: promptLabel ? `Agent Prompt -> ${toolName}` : `WebMCP Tool -> ${toolName}`,
+      summary: outcome.error ?? "Canonical schema rejected tool arguments.",
+      payload: {
+        status: 422,
+        tool: toolName,
+        args: rawArgs,
+        errors,
+      },
+    });
+
     recordTrace({
-      modality: "WEBMCP TOOL",
+      modality: "WEBMCP AGENT",
       action: toolName,
       ok: false,
       args: rawArgs,
@@ -1110,17 +1392,49 @@ function handleWebMcpExecution(toolName, rawArgs) {
     return outcome;
   }
 
-  appState.toolState = outcome.state;
-  appState.toolInvocations += 1;
-
-  const domHash = hashState(appState.domState);
-  if (outcome.hash === domHash) {
-    appState.verifiedParityMatches += 1;
-    appState.driftBreakDetected = false;
+  // Mirror validated args into the corresponding Human Form so the reader sees 1:1 field parity
+  selectHumanAction(toolName);
+  syncFormFromCanonicalArgs(toolName, outcome.validation.normalizedArgs);
+  const activeForm = getFormElement(toolName);
+  let formShadowHash = outcome.hash;
+  if (activeForm) {
+    clearFormErrors(activeForm, toolName);
+    const formArgs = coerceFormData(toolName, new FormData(activeForm));
+    const shadowDomOutcome = executeAction(prevState, toolName, formArgs);
+    if (shadowDomOutcome.ok) {
+      formShadowHash = shadowDomOutcome.hash;
+    }
   }
 
+  appState.orderState = outcome.state;
+  appState.lastDriver = "agent";
+  appState.toolInvocations += 1;
+  appState.toolHash = outcome.hash;
+  appState.domHash = formShadowHash;
+  appState.driftBreakDetected = false;
+
+  if (appState.domHash === appState.toolHash) {
+    appState.verifiedParityMatches += 1;
+    appState.lastRejectionParity = "synced (WebMCP JSON === FormData)";
+  }
+
+  renderAgentResult({
+    statusBadge: `200 OK · ${outcome.state.status}`,
+    ok: true,
+    label: promptLabel ? `"${promptLabel}" -> ${toolName}` : `WebMCP Tool -> ${toolName}`,
+    summary: outcome.state.resolutionBanner,
+    payload: {
+      status: 200,
+      tool: toolName,
+      args: outcome.validation.normalizedArgs,
+      orderStatus: outcome.state.status,
+      stateHash: outcome.hash,
+      parity: appState.domHash === appState.toolHash ? "DOM === WEBMCP" : "OFFSET",
+    },
+  });
+
   recordTrace({
-    modality: "WEBMCP TOOL",
+    modality: "WEBMCP AGENT",
     action: toolName,
     ok: true,
     args: outcome.validation.normalizedArgs,
@@ -1129,6 +1443,7 @@ function handleWebMcpExecution(toolName, rawArgs) {
     errors: [],
   });
 
+  void runEdgeValidationCheck(toolName, outcome.validation.normalizedArgs, false);
   renderAll();
   return outcome;
 }
@@ -1144,8 +1459,7 @@ function recordTrace(entry) {
 }
 
 /**
- * Register all tools derived from ACTION_DEFINITIONS using native WebMCP modelContext or an in-page polyfill
- * exposing `registerTool`, `listTools`, and `executeTool`.
+ * Register all Harbour Goods WebMCP tools derived from ACTION_DEFINITIONS using native modelContext or polyfill.
  */
 function registerWebMcpTools() {
   appState.toolAbortController.abort();
@@ -1169,7 +1483,6 @@ function registerWebMcpTools() {
       typeof candidateContext.registerTool === "function",
   );
 
-  // In-page WebMCP polyfill registry mirrors registerTool + exposes listTools() & executeTool().
   const polyfillContext = {
     isPolyfill: true,
     /**
@@ -1217,7 +1530,10 @@ function registerWebMcpTools() {
 
   if (!hasNativeRegisterTool) {
     try {
-      if (!("modelContext" in navigator) || /** @type {Record<string, unknown>} */ (navAny.modelContext)?.isPolyfill) {
+      if (
+        !("modelContext" in navigator) ||
+        /** @type {Record<string, unknown>} */ (navAny.modelContext)?.isPolyfill
+      ) {
         Object.defineProperty(navigator, "modelContext", {
           value: polyfillContext,
           configurable: true,
@@ -1233,7 +1549,9 @@ function registerWebMcpTools() {
     const toolDescriptor = {
       ...toolMeta,
       execute(args) {
-        const outcome = handleWebMcpExecution(toolMeta.name, args);
+        const promptLabel = appState.pendingPromptLabel ?? undefined;
+        appState.pendingPromptLabel = null;
+        const outcome = handleWebMcpExecution(toolMeta.name, args, promptLabel);
         if (!outcome.ok) {
           return {
             isError: true,
@@ -1243,9 +1561,9 @@ function registerWebMcpTools() {
         }
         return {
           isError: false,
+          orderStatus: outcome.state.status,
           hash: outcome.hash,
           appliedCount: outcome.state.appliedCount,
-          itemsCount: outcome.state.items.length,
         };
       },
     };
@@ -1260,7 +1578,7 @@ function registerWebMcpTools() {
           signal: appState.toolAbortController.signal,
         }),
       ).catch(() => {
-        // Native preview flags can reject outside secure contexts or duplicate tabs
+        // Native preview flags can reject outside secure contexts
       });
     }
   }
@@ -1268,10 +1586,43 @@ function registerWebMcpTools() {
   dom.webmcpRuntimePill.classList.remove("is-native", "is-polyfill");
   if (hasNativeRegisterTool) {
     dom.webmcpRuntimePill.classList.add("is-native");
-    dom.webmcpRuntimePill.textContent = `Native modelContext Active (${tools.length} tools)`;
+    dom.webmcpRuntimePill.textContent = `Native modelContext (${tools.length} tools)`;
   } else {
     dom.webmcpRuntimePill.classList.add("is-polyfill");
-    dom.webmcpRuntimePill.textContent = `Polyfill Active (${tools.length} tools · list/execute)`;
+    dom.webmcpRuntimePill.textContent = `WebMCP Polyfill (${tools.length} tools)`;
+  }
+}
+
+function buildAgentPresets() {
+  clearNode(dom.agentPresetList);
+  for (const preset of AGENT_PRESETS) {
+    const btn = createEl(
+      "button",
+      {
+        type: "button",
+        className: "btn agent-preset-btn",
+        id: `preset-${preset.id}`,
+        dataset: { presetId: preset.id, action: preset.action },
+      },
+      [
+        createEl("span", { className: "agent-preset-prompt", textContent: `"${preset.prompt}"` }),
+        createEl("span", { className: "agent-preset-tool", textContent: preset.action }),
+      ],
+    );
+
+    btn.addEventListener("click", () => {
+      selectWebMcpTool(preset.action);
+      dom.argsEditor.value = JSON.stringify(preset.args, null, 2);
+      const registered = appState.registeredTools.get(preset.action);
+      if (registered && typeof registered.execute === "function") {
+        appState.pendingPromptLabel = preset.prompt;
+        registered.execute(preset.args);
+      } else {
+        handleWebMcpExecution(preset.action, preset.args, preset.prompt);
+      }
+    });
+
+    dom.agentPresetList.appendChild(btn);
   }
 }
 
@@ -1281,7 +1632,7 @@ function buildWebMcpConsole() {
     dom.toolSelect.appendChild(
       createEl("option", {
         value: tool.name,
-        textContent: `${tool.name} — ${tool.description.slice(0, 64)}`,
+        textContent: `${tool.name} — ${ACTION_DEFINITIONS[tool.name]?.label ?? tool.name}`,
       }),
     );
   }
@@ -1311,122 +1662,125 @@ function selectWebMcpTool(toolName) {
   }
 }
 
-function renderTaskBoard() {
-  clearNode(dom.taskBoardList);
+/**
+ * Map item status text to a visual pill class.
+ * @param {string} status
+ */
+function itemStatusClass(status) {
+  if (status === "Return Approved") return "pill pill-refund";
+  if (status === "Exchange Queued") return "pill pill-exchange";
+  if (status === "Under Investigation") return "pill pill-escalated";
+  return "pill pill-delivered";
+}
 
-  const domItems = appState.domState.items;
-  const toolById = new Map(appState.toolState.items.map((t) => [t.id, t]));
-  const domById = new Map(domItems.map((t) => [t.id, t]));
+function renderOrderCard() {
+  const order = appState.orderState;
+  const toneClass = `tone-${order.statusTone}`;
 
-  const allIds = [...new Set([...domItems.map((t) => t.id), ...appState.toolState.items.map((t) => t.id)])];
+  dom.orderStatusBadge.textContent = order.status;
+  dom.orderStatusBadge.className = `order-status-badge ${toneClass}`;
+  dom.orderDeliveredTag.textContent = order.deliveredLabel;
 
-  dom.activeTaskCount.textContent = `${domItems.length} DOM active`;
-  dom.archivedTaskCount.textContent = `${appState.domState.archivedCount} archived`;
+  dom.orderResolutionBanner.className = `order-resolution-banner ${toneClass}`;
+  if (order.statusTone === "refund") {
+    dom.orderResolutionLead.textContent = "Return Approved — Prepaid label & refund queued";
+  } else if (order.statusTone === "exchange") {
+    dom.orderResolutionLead.textContent = "Exchange Queued — Replacement size reserved";
+  } else if (order.statusTone === "escalated") {
+    dom.orderResolutionLead.textContent = `${order.status} — Priority carrier support ticket open`;
+  } else {
+    dom.orderResolutionLead.textContent = "Eligible for 30-day self-service returns & exchanges";
+  }
+  dom.orderResolutionText.textContent = order.resolutionBanner;
 
-  if (allIds.length === 0) {
-    dom.taskBoardList.appendChild(
-      createEl("li", {
-        className: "task-card muted",
-        textContent: "No active tasks on the board. Submit add_item to create one.",
-      }),
-    );
-    return;
+  dom.lastDriverPill.classList.remove("is-human", "is-agent");
+  if (appState.lastDriver === "agent") {
+    dom.lastDriverPill.classList.add("is-agent");
+    dom.lastDriverPill.textContent = "Updated via WebMCP Agent";
+  } else if (appState.lastDriver === "human") {
+    dom.lastDriverPill.classList.add("is-human");
+    dom.lastDriverPill.textContent = "Updated via Human Form";
+  } else {
+    dom.lastDriverPill.textContent = "Seed Order State";
   }
 
-  for (const id of allIds) {
-    const domItem = domById.get(id);
-    const toolItem = toolById.get(id);
-    const displayItem = domItem ?? toolItem;
-    if (!displayItem) continue;
+  dom.orderLiveHash.textContent = hashState(order);
 
-    let parityLabel = "PARITY SYNCED";
-    let parityClass = "pill-parity-ok";
-    if (domItem && !toolItem) {
-      parityLabel = "DOM TRACK ONLY";
-      parityClass = "pill-parity-diff";
-    } else if (!domItem && toolItem) {
-      parityLabel = "WEBMCP TRACK ONLY";
-      parityClass = "pill-parity-diff";
-    } else if (canonicalJson(domItem) !== canonicalJson(toolItem)) {
-      parityLabel = "TRACKS DIFFER";
-      parityClass = "pill-parity-diff";
-    }
-
-    const priorityClass =
-      displayItem.priority === "critical" || /** @type {string} */ (displayItem.priority) === "urgent"
-        ? "pill pill-priority-critical"
-        : displayItem.priority === "high"
-          ? "pill pill-priority-high"
-          : "pill";
-
-    const card = createEl("li", { className: "task-card" }, [
-      createEl("div", { className: "task-top" }, [
-        createEl("span", { className: "task-id", textContent: displayItem.id }),
-        createEl("div", { className: "task-badges" }, [
-          createEl("span", { className: priorityClass, textContent: displayItem.priority }),
-          createEl("span", { className: "pill", textContent: displayItem.status }),
-          createEl("span", { className: `pill ${parityClass}`, textContent: parityLabel }),
+  clearNode(dom.orderItemsTbody);
+  for (const item of order.items) {
+    const swatchClass = item.sku.includes("JKT") ? "product-swatch swatch-jacket" : "product-swatch swatch-beanie";
+    const row = createEl("tr", {}, [
+      createEl("td", {}, [
+        createEl("div", { className: "product-cell" }, [
+          createEl("span", { className: swatchClass, "aria-hidden": "true" }),
+          createEl("div", {}, [
+            createEl("span", { className: "product-name", textContent: item.name }),
+            item.note
+              ? createEl("span", { className: "product-note", textContent: item.note })
+              : null,
+          ]),
         ]),
       ]),
-      createEl("p", { className: "task-title", textContent: displayItem.title }),
-      createEl("div", { className: "task-meta" }, [
-        createEl("span", {
-          textContent: displayItem.note
-            ? `owner: ${displayItem.owner} · note: ${displayItem.note}`
-            : `owner: ${displayItem.owner}`,
-        }),
-        createEl("button", {
-          type: "button",
-          className: "btn btn-ghost btn-sm",
-          commandfor: "human-form-stage",
-          command: "--target-task",
-          dataset: { taskId: displayItem.id },
-          textContent: `Target ${displayItem.id}`,
-        }),
+      createEl("td", {}, [
+        createEl("span", { className: "sku-code", textContent: item.sku }),
+        createEl("span", { className: "sku-variant", textContent: item.variant }),
+      ]),
+      createEl("td", { textContent: String(item.qty) }),
+      createEl("td", { className: "price-cell", textContent: `£${item.priceGbp}.00` }),
+      createEl("td", {}, [
+        createEl("span", { className: itemStatusClass(item.status), textContent: item.status }),
       ]),
     ]);
-    dom.taskBoardList.appendChild(card);
+    dom.orderItemsTbody.appendChild(row);
+  }
+
+  clearNode(dom.orderTicketsList);
+  if (order.records.length === 0) {
+    dom.orderTicketsBar.hidden = true;
+  } else {
+    dom.orderTicketsBar.hidden = false;
+    for (const rec of order.records.slice(0, 4)) {
+      dom.orderTicketsList.appendChild(
+        createEl("li", {
+          className: "ticket-chip",
+          textContent: `${rec.ref}: ${rec.summary}`,
+        }),
+      );
+    }
   }
 }
 
 function renderParityCounter() {
-  const domHash = hashState(appState.domState);
-  const toolHash = hashState(appState.toolState);
-  const matched = domHash === toolHash;
+  const matched = appState.domHash === appState.toolHash && !appState.driftBreakDetected;
 
-  dom.domStateHash.textContent = domHash;
-  dom.toolStateHash.textContent = toolHash;
+  dom.domStateHash.textContent = appState.domHash;
+  dom.toolStateHash.textContent = appState.toolHash;
   dom.hashEqSymbol.textContent = matched ? "===" : "!==";
 
-  dom.stickyDomHash.textContent = domHash;
-  dom.stickyToolHash.textContent = toolHash;
-  dom.stickyHashEq.textContent = matched ? "===" : "!==";
-  dom.stickyDriftPill.hidden = !appState.schemaDriftMode;
+  dom.parityCard.classList.remove("is-matched", "is-diverged");
+  dom.drawerParityPill.classList.remove("is-drifted");
 
   let statusText;
-  dom.parityCard.classList.remove("is-matched", "is-diverged");
-  dom.stickyParityBar.classList.remove("is-matched", "is-diverged", "is-drift-broken");
-
-  if (matched) {
+  if (appState.schemaDriftMode || appState.driftBreakDetected) {
+    statusText = "PARITY DRIFT — 400 PARITY_DRIFT_ERROR";
+    dom.parityCard.classList.add("is-diverged");
+    dom.drawerParityPill.classList.add("is-drifted");
+    dom.drawerParityPill.textContent = "DRIFT ACTIVE";
+  } else if (matched) {
     statusText =
       appState.domMutations === 0 && appState.toolInvocations === 0
         ? "INITIAL PARITY (SEED)"
         : "BYTE-IDENTICAL PARITY";
     dom.parityCard.classList.add("is-matched");
-    dom.stickyParityBar.classList.add("is-matched");
-  } else if (appState.driftBreakDetected) {
-    statusText = "SCHEMA DRIFT — HASH PARITY BROKEN";
-    dom.parityCard.classList.add("is-diverged");
-    dom.stickyParityBar.classList.add("is-drift-broken");
+    dom.drawerParityPill.textContent = `PARITY SYNCED · ${appState.domHash.slice(0, 16)}…`;
   } else {
-    statusText = "TRACKS OFFSET — INVOKE MATCHING ACTION";
+    statusText = "TRACKS OFFSET";
     dom.parityCard.classList.add("is-diverged");
-    dom.stickyParityBar.classList.add("is-diverged");
+    dom.drawerParityPill.classList.add("is-drifted");
+    dom.drawerParityPill.textContent = "TRACKS OFFSET";
   }
 
   dom.parityStatusBadge.textContent = statusText;
-  dom.stickyParityStatus.textContent = statusText;
-
   dom.domActionCount.textContent = String(appState.domMutations);
   dom.toolActionCount.textContent = String(appState.toolInvocations);
   dom.parityMatchCount.textContent = String(appState.verifiedParityMatches);
@@ -1441,7 +1795,7 @@ function renderTraceFeed() {
     dom.traceFeed.appendChild(
       createEl("li", {
         className: "trace-entry muted",
-        textContent: "No executions yet. Run steps 1-4 above or submit either interface.",
+        textContent: "No order actions executed yet. Submit a Human Form or click any AI Agent request above.",
       }),
     );
     return;
@@ -1470,22 +1824,15 @@ function renderTraceFeed() {
   }
 }
 
-/**
- * Render the canonical schema source dynamically from ACTION_DEFINITIONS + deriveJsonSchema()
- * instead of maintaining a static hardcoded copy inside public/index.html.
- */
 function renderDynamicBlueprintSchema() {
   const dynamicSnapshot = {
+    portal: "Harbour Goods — Order #HG-4821",
     sourceModule: "public/lib/canonical-schema.js",
     actionNames: ACTION_NAMES,
     actions: ACTION_DEFINITIONS,
     derivedJsonSchema: deriveJsonSchema(),
   };
-  highlightElement(
-    dom.blueprintSchemaSource,
-    JSON.stringify(dynamicSnapshot, null, 2),
-    "json",
-  );
+  highlightElement(dom.blueprintSchemaSource, JSON.stringify(dynamicSnapshot, null, 2), "json");
 }
 
 function renderWireSnapshots() {
@@ -1509,8 +1856,6 @@ function renderWireSnapshots() {
 
   const activeForm = getFormElement(appState.activeHumanAction);
   const markup = activeForm ? formatElementTree(activeForm) : "";
-  const domHash = hashState(appState.domState);
-  const toolHash = hashState(appState.toolState);
 
   highlightElement(
     dom.wireDomSnapshotView,
@@ -1518,14 +1863,13 @@ function renderWireSnapshots() {
       `// Generated <form> DOM for active action "${appState.activeHumanAction}" (driftMode=${appState.schemaDriftMode})`,
       markup,
       "",
-      `// Parity Snapshot (${domHash === toolHash ? "DOM === TOOL" : "DOM !== TOOL"})`,
+      `// Live Order State (${appState.domHash === appState.toolHash ? "DOM === WEBMCP" : "DOM !== WEBMCP"})`,
       JSON.stringify(
         {
-          domHash,
-          toolHash,
+          domHash: appState.domHash,
+          toolHash: appState.toolHash,
           schemaDriftMode: appState.schemaDriftMode,
-          domState: appState.domState,
-          toolState: appState.toolState,
+          orderState: appState.orderState,
         },
         null,
         2,
@@ -1559,7 +1903,7 @@ function renderWireSnapshots() {
 }
 
 function renderAll() {
-  renderTaskBoard();
+  renderOrderCard();
   renderParityCounter();
   renderTraceFeed();
   renderWireSnapshots();
@@ -1605,17 +1949,19 @@ async function callEdgeApi(method, path, body = undefined) {
 /**
  * @param {string} action
  * @param {unknown} args
+ * @param {boolean} [driftMode]
  */
-async function runEdgeValidationCheck(action, args) {
+async function runEdgeValidationCheck(action, args, driftMode = false) {
+  const payload = driftMode ? { action, args, driftMode: true } : { action, args };
   try {
-    return await callEdgeApi("POST", "/api/validate-action", { action, args });
+    return await callEdgeApi("POST", "/api/validate-action", payload);
   } catch (err) {
     appState.httpWireLog.unshift({
       method: "POST",
       path: "/api/validate-action",
       status: "NETWORK_ERROR",
       headers: {},
-      requestBody: { action, args },
+      requestBody: payload,
       responseBody: { error: err instanceof Error ? err.message : String(err) },
     });
     renderWireSnapshots();
@@ -1624,200 +1970,65 @@ async function runEdgeValidationCheck(action, args) {
 }
 
 /**
- * @param {string} toolName
- * @param {unknown} args
- */
-function runRegisteredWebMcpTool(toolName, args) {
-  const registered = appState.registeredTools.get(toolName);
-  if (registered && typeof registered.execute === "function") {
-    return registered.execute(args);
-  }
-  return handleWebMcpExecution(toolName, args);
-}
-
-/**
- * Toggle Schema Drift Mode on/off and rebuild DOM forms to reflect drifted vs canonical constraints.
+ * Toggle Parity Drift Mode: breaks sync between UI Form (drifted v2) and decoupled WebMCP tool (stale v1),
+ * or restores single-source spec parity across both surfaces at once.
  */
 function toggleSchemaDriftMode() {
   appState.schemaDriftMode = !appState.schemaDriftMode;
-  dom.driftToggleBtn.setAttribute("aria-pressed", String(appState.schemaDriftMode));
-  dom.driftToggleBtn.textContent = appState.schemaDriftMode
-    ? "Schema Drift ACTIVE (DOM Diverged)"
-    : "Simulate Schema Drift: Off";
-  dom.driftWarningBanner.hidden = !appState.schemaDriftMode;
+  const drifted = appState.schemaDriftMode;
 
-  if (!appState.schemaDriftMode) {
+  dom.driftToggleBtn.setAttribute("aria-pressed", String(drifted));
+  dom.driftToggleBtn.textContent = drifted
+    ? "Restore Single-Source Spec"
+    : "Simulate Parity Drift (Break Sync)";
+
+  dom.parityDriftCard.classList.toggle("is-drifted", drifted);
+  dom.driftStatusDot.classList.toggle("is-drifted", drifted);
+  dom.driftStatusDot.classList.toggle("is-synced", !drifted);
+  dom.driftWarningBanner.hidden = !drifted;
+  dom.driftDiffBox.hidden = !drifted;
+
+  if (drifted) {
+    dom.driftStatusTitle.textContent = "Parity Drift Active (Sync Broken)";
+    dom.driftStatusDesc.textContent =
+      "UI form mutated to v2 field names without updating the decoupled WebMCP tool schema.";
+    appState.driftBreakDetected = true;
+    appState.lastRejectionParity = "DRIFT ACTIVE (click any agent request for 400 PARITY_DRIFT_ERROR)";
+    renderDriftBannerForAction(appState.activeHumanAction);
+  } else {
+    dom.driftStatusTitle.textContent = "Single-Source Spec Active (Synced)";
+    dom.driftStatusDesc.textContent =
+      "HTML form inputs and WebMCP tool schemas are derived from one ACTION_DEFINITIONS map.";
     appState.driftBreakDetected = false;
+    appState.toolHash = hashState(appState.orderState);
+    appState.domHash = appState.toolHash;
+    appState.lastRejectionParity = "restored (single-source parity active)";
+    clearNode(dom.webmcpErrorBox);
+    dom.webmcpErrorBox.hidden = true;
+    renderAgentResult({
+      statusBadge: "200 SYNC RESTORED",
+      ok: true,
+      label: "Single-Source Spec Restored",
+      summary:
+        "Both the Harbour Goods HTML form and the registered WebMCP tools now compile from ACTION_DEFINITIONS again. Click any customer request above to run it cleanly.",
+      payload: {
+        status: "SYNCED",
+        source: "public/lib/canonical-schema.js",
+        actions: ACTION_NAMES,
+        stateHash: appState.domHash,
+      },
+    });
   }
 
   buildHumanForms();
   selectHumanAction(appState.activeHumanAction);
+  registerWebMcpTools();
   renderAll();
-}
-
-/**
- * Guided verification actions (Steps 1-4)
- */
-function setupGuidedActions() {
-  const demoArgs = {
-    title: "Verify WebMCP parity",
-    priority: "high",
-    owner: "alex",
-  };
-
-  // Step 1: Submit Form as Human
-  dom.tryHumanSubmitBtn.addEventListener("click", () => {
-    selectHumanAction("add_item");
-    const form = getFormElement("add_item");
-    if (!form) return;
-
-    const titleEl = form.elements.namedItem("title");
-    const priorityEl = form.elements.namedItem("priority");
-    const ownerEl = form.elements.namedItem("owner");
-    if (titleEl instanceof HTMLInputElement) titleEl.value = demoArgs.title;
-    if (priorityEl instanceof HTMLSelectElement) priorityEl.value = demoArgs.priority;
-    if (ownerEl instanceof HTMLInputElement) ownerEl.value = demoArgs.owner;
-
-    // Pre-stage matching WebMCP tool so step 2 runs the exact counterpart
-    selectWebMcpTool("add_item");
-    dom.argsEditor.value = JSON.stringify(demoArgs, null, 2);
-
-    form.requestSubmit();
-  });
-
-  // Step 2: Invoke Same Action via JSON WebMCP
-  dom.tryWebMcpInvokeBtn.addEventListener("click", async () => {
-    const toolName = dom.toolSelect.value || "add_item";
-    /** @type {unknown} */
-    let parsedArgs;
-    try {
-      parsedArgs = JSON.parse(dom.argsEditor.value);
-    } catch {
-      parsedArgs = demoArgs;
-      dom.argsEditor.value = JSON.stringify(demoArgs, null, 2);
-    }
-    runRegisteredWebMcpTool(toolName, parsedArgs);
-    await runEdgeValidationCheck(toolName, parsedArgs);
-  });
-
-  // Step 3: Trigger Whitespace-Only & Schema Validation Error (proving native HTML5 vs schema check)
-  dom.tryValidationErrorBtn.addEventListener("click", async () => {
-    const invalidArgs = {
-      title: "   ",
-      priority: "medium",
-      owner: "",
-    };
-
-    selectHumanAction("add_item");
-    const form = getFormElement("add_item");
-    let domValidation = null;
-    if (form) {
-      const titleEl = form.elements.namedItem("title");
-      const priorityEl = form.elements.namedItem("priority");
-      const ownerEl = form.elements.namedItem("owner");
-      if (titleEl instanceof HTMLInputElement) titleEl.value = invalidArgs.title;
-      if (priorityEl instanceof HTMLSelectElement) priorityEl.value = invalidArgs.priority;
-      if (ownerEl instanceof HTMLInputElement) ownerEl.value = invalidArgs.owner;
-
-      domValidation = validateActionArgs("add_item", coerceFormData("add_item", new FormData(form)));
-      form.requestSubmit();
-    }
-
-    selectWebMcpTool("add_item");
-    dom.argsEditor.value = JSON.stringify(invalidArgs, null, 2);
-    runRegisteredWebMcpTool("add_item", invalidArgs);
-    const toolValidation = validateActionArgs("add_item", invalidArgs);
-
-    const edgeRes = await runEdgeValidationCheck("add_item", invalidArgs);
-    const domSig = JSON.stringify((domValidation?.errors ?? []).map((e) => `${e.field}:${e.code}`));
-    const toolSig = JSON.stringify(toolValidation.errors.map((e) => `${e.field}:${e.code}`));
-    const edgeErrors = Array.isArray(edgeRes?.body?.errors)
-      ? /** @type {ValidationIssue[]} */ (edgeRes.body.errors)
-      : null;
-    const edgeSig = edgeErrors
-      ? JSON.stringify(edgeErrors.map((e) => `${e.field}:${e.code}`))
-      : toolSig;
-
-    if (domSig === toolSig && toolSig === edgeSig) {
-      appState.lastRejectionParity = `IDENTICAL (${toolValidation.errors.length}/${toolValidation.errors.length} errors)`;
-    } else {
-      appState.lastRejectionParity = "MISMATCH";
-    }
-    renderParityCounter();
-  });
-
-  // Step 4: Probe Conditional Falsification (escalate_incident with severity="critical" missing pager_channel & sla_minutes)
-  dom.tryConditionalFalsifyBtn.addEventListener("click", async () => {
-    const conditionalInvalidArgs = {
-      id: "TASK-001",
-      severity: "critical",
-      summary: "Primary edge worker returning 502",
-    };
-
-    selectHumanAction("escalate_incident");
-    const form = getFormElement("escalate_incident");
-    let domValidation = null;
-    if (form) {
-      const idEl = form.elements.namedItem("id");
-      const sevEl = form.elements.namedItem("severity");
-      const pagerEl = form.elements.namedItem("pager_channel");
-      const slaEl = form.elements.namedItem("sla_minutes");
-      const sumEl = form.elements.namedItem("summary");
-      if (idEl instanceof HTMLInputElement) idEl.value = conditionalInvalidArgs.id;
-      if (sevEl instanceof HTMLSelectElement) sevEl.value = conditionalInvalidArgs.severity;
-      if (pagerEl instanceof HTMLInputElement) pagerEl.value = "";
-      if (slaEl instanceof HTMLInputElement) slaEl.value = "";
-      if (sumEl instanceof HTMLInputElement) sumEl.value = conditionalInvalidArgs.summary;
-
-      domValidation = validateActionArgs(
-        "escalate_incident",
-        coerceFormData("escalate_incident", new FormData(form)),
-      );
-      form.requestSubmit();
-    }
-
-    selectWebMcpTool("escalate_incident");
-    dom.argsEditor.value = JSON.stringify(conditionalInvalidArgs, null, 2);
-    runRegisteredWebMcpTool("escalate_incident", conditionalInvalidArgs);
-    const toolValidation = validateActionArgs("escalate_incident", conditionalInvalidArgs);
-    const edgeRes = await runEdgeValidationCheck("escalate_incident", conditionalInvalidArgs);
-
-    const domSig = JSON.stringify((domValidation?.errors ?? []).map((e) => `${e.field}:${e.code}`));
-    const toolSig = JSON.stringify(toolValidation.errors.map((e) => `${e.field}:${e.code}`));
-    const edgeErrors = Array.isArray(edgeRes?.body?.errors)
-      ? /** @type {ValidationIssue[]} */ (edgeRes.body.errors)
-      : null;
-    const edgeSig = edgeErrors
-      ? JSON.stringify(edgeErrors.map((e) => `${e.field}:${e.code}`))
-      : toolSig;
-
-    appState.lastRejectionParity =
-      domSig === toolSig && toolSig === edgeSig
-        ? `CONDITIONAL PARITY (${toolValidation.errors.length} if/then errors)`
-        : "CONDITIONAL MISMATCH";
-    renderParityCounter();
-  });
 }
 
 function wireControls() {
   dom.driftToggleBtn.addEventListener("click", () => {
     toggleSchemaDriftMode();
-  });
-
-  dom.submitDriftedUrgentBtn.addEventListener("click", () => {
-    if (!appState.schemaDriftMode) {
-      toggleSchemaDriftMode();
-    }
-    selectHumanAction("add_item");
-    const form = getFormElement("add_item");
-    if (!form) return;
-    const titleEl = form.elements.namedItem("title");
-    const priorityEl = form.elements.namedItem("priority");
-    const ownerEl = form.elements.namedItem("owner");
-    if (titleEl instanceof HTMLInputElement) titleEl.value = "Drifted UI urgent escalation";
-    if (priorityEl instanceof HTMLSelectElement) priorityEl.value = "urgent";
-    if (ownerEl instanceof HTMLInputElement) ownerEl.value = "alex";
-    form.requestSubmit();
   });
 
   dom.tabsContainer.addEventListener("keydown", (event) => {
@@ -1852,9 +2063,9 @@ function wireControls() {
     const activeAction = appState.activeHumanAction;
     const form = getFormElement(activeAction);
     if (!form) return;
-    const coerced = coerceFormData(activeAction, new FormData(form));
+    const { canonicalArgs } = extractFormSubmissionArgs(form, activeAction);
     selectWebMcpTool(activeAction);
-    dom.argsEditor.value = JSON.stringify(coerced, null, 2);
+    dom.argsEditor.value = JSON.stringify(canonicalArgs, null, 2);
   });
 
   dom.webmcpExecuteBtn.addEventListener("click", () => {
@@ -1873,7 +2084,12 @@ function wireControls() {
       dom.webmcpErrorBox.hidden = false;
       return;
     }
-    runRegisteredWebMcpTool(toolName, parsed);
+    const registered = appState.registeredTools.get(toolName);
+    if (registered && typeof registered.execute === "function") {
+      registered.execute(parsed);
+    } else {
+      handleWebMcpExecution(toolName, parsed);
+    }
   });
 
   dom.edgeValidateBtn.addEventListener("click", async () => {
@@ -1888,7 +2104,7 @@ function wireControls() {
     } catch {
       parsed = dom.argsEditor.value;
     }
-    const res = await runEdgeValidationCheck(toolName, parsed);
+    const res = await runEdgeValidationCheck(toolName, parsed, appState.schemaDriftMode);
     const body = res?.body;
     const errors = Array.isArray(body?.errors)
       ? /** @type {Array<{ field: string, code: string, message: string }>} */ (body.errors)
@@ -1932,36 +2148,33 @@ function wireControls() {
     }
   });
 
-  // Manual track alignment: copies DOM state to Tool state WITHOUT inflating verifiedParityMatches
-  dom.syncToolToDomBtn.addEventListener("click", () => {
-    const beforeHash = hashState(appState.toolState);
-    appState.toolState = /** @type {BoardState} */ (JSON.parse(JSON.stringify(appState.domState)));
-    appState.driftBreakDetected = false;
-    recordTrace({
-      modality: "MANUAL SYNC",
-      action: "sync_tracks",
-      ok: true,
-      args: { note: "Copied DOM state into Tool track (does not increment verified parity matches)" },
-      beforeHash,
-      afterHash: hashState(appState.toolState),
-      errors: [],
-    });
-    renderAll();
-  });
-
   dom.confirmResetBtn.addEventListener("click", () => {
-    appState.domState = createInitialState();
-    appState.toolState = createInitialState();
+    const fresh = createInitialState();
+    const freshHash = hashState(fresh);
+    appState.orderState = fresh;
+    appState.domHash = freshHash;
+    appState.toolHash = freshHash;
+    appState.lastDriver = "seed";
     appState.domMutations = 0;
     appState.toolInvocations = 0;
     appState.verifiedParityMatches = 0;
-    appState.lastRejectionParity = "n/a";
-    appState.driftBreakDetected = false;
+    appState.lastRejectionParity = appState.schemaDriftMode ? "DRIFT ACTIVE" : "synced";
+    appState.driftBreakDetected = appState.schemaDriftMode;
     appState.traceEvents = [];
+
     for (const actionName of ACTION_NAMES) {
       resetFormFields(actionName);
     }
     selectWebMcpTool(dom.toolSelect.value || ACTION_NAMES[0]);
+
+    dom.agentResultCard.classList.remove("is-ok", "is-error");
+    dom.agentHttpBadge.classList.remove("is-ok", "is-error");
+    dom.agentResultLabel.textContent = "Last WebMCP Tool Invocation";
+    dom.agentHttpBadge.textContent = "IDLE";
+    dom.agentResultSummary.textContent =
+      "Order #HG-4821 restored to Delivered. Click any customer request above to invoke the registered WebMCP tool.";
+    highlightElement(dom.agentPayloadCode, "// Waiting for a WebMCP tool call…", "json");
+
     if (dom.resetDialog.open) {
       dom.resetDialog.close();
     }
@@ -1978,7 +2191,6 @@ function wireControls() {
 function highlightStaticCodeBlocks() {
   const staticBlocks = document.querySelectorAll(".dev-blueprint pre.code-view code");
   for (const el of staticBlocks) {
-    if (el.id === "blueprint-schema-source") continue;
     highlightElement(/** @type {HTMLElement} */ (el));
   }
 }
@@ -1992,8 +2204,8 @@ async function init() {
   wireFormStageDelegatedListeners();
   renderSchemaPopover();
   registerWebMcpTools();
+  buildAgentPresets();
   buildWebMcpConsole();
-  setupGuidedActions();
   wireControls();
   renderAll();
 
@@ -2009,7 +2221,7 @@ async function init() {
       renderWireSnapshots();
     }
   } catch {
-    // Offline/static fallback keeps local canonical-schema.js rendering cleanly
+    // Static fallback keeps local canonical-schema.js rendering cleanly
   }
 }
 

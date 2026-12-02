@@ -1,6 +1,6 @@
-# Canonical Multimodal UI
+# Harbour Goods — Canonical Multimodal UI
 
-Single-source declarative action schema (`public/lib/canonical-schema.js`) projecting into both semantic HTML `<form>` controls (with declarative WebMCP attributes and Invoker Commands) and imperative WebMCP JSON tools (`registerTool`) backed by one deterministic state reducer and FNV-1a state hash.
+Single-source declarative action schema (`public/lib/canonical-schema.js`) powering a **Harbour Goods Self-Service Order Return & Support Portal** (Order `#HG-4821`), projecting both accessible semantic HTML `<form>` controls (with conditional `visibleWhen` fields, declarative WebMCP attributes, and Invoker Commands) and typed imperative WebMCP tools (`registerTool`) backed by one deterministic order reducer and FNV-1a state hash.
 
 ## Motivating Essays & Primary Specifications
 
@@ -11,9 +11,9 @@ Single-source declarative action schema (`public/lib/canonical-schema.js`) proje
 
 ## Architecture
 
-- **`public/lib/canonical-schema.js` (+ `.d.ts`)**: Defines `ACTION_DEFINITIONS` (`add_item`, `update_priority`, `assign_owner`, `archive_completed`, and conditional falsification action `escalate_incident`), anchors regex patterns consistently (`anchorPattern()`), derives Draft 2020-12 JSON Schema with `if`/`then` (`deriveJsonSchema()`) and WebMCP tool definitions (`deriveWebMcpTools()`), normalizes `FormData` (`coerceFormData()`), validates arguments (`validateActionArgs()`), applies pure transitions (`reduceState()`), and hashes canonical JSON (`hashState()` with 64-bit FNV-1a).
-- **`src/worker.ts`**: Cloudflare Worker serving `/` (with `HEAD` support), `GET`/`HEAD /api/schema`, and `POST /api/validate-action` with explicit `Content-Security-Policy` headers.
-- **`public/index.html`, `public/styles.css`, `public/app.js`**: Split workspace comparing Human DOM Forms against Headless WebMCP Tool invocations with live state parity hashes, pinned compact embed parity bar (`?embed=1` + `ResizeObserver` height bridge), Parity Drift toggle, native `form.checkValidity()` vs `validateActionArgs()` parity check, Invoker Commands (`commandfor`) with JS `CommandEvent` fallback, `navigator.modelContext` polyfill exposing `registerTool`/`listTools`/`executeTool`, and a dynamically rendered Wire & Schema Inspector.
+- **`public/lib/canonical-schema.js` (+ `.d.ts`)**: Defines Harbour Goods `ACTION_DEFINITIONS` (`request_refund`, `exchange_size`, `report_delivery_issue`), `AGENT_PRESETS`, and `DRIFT_SPECS`, derives Draft 2020-12 JSON Schema with `if`/`then` and `allOf` (`deriveJsonSchema()`) plus WebMCP tool definitions (`deriveWebMcpTools()`), normalizes `FormData` (`coerceFormData()`), validates arguments (`validateActionArgs()` and `validateDriftedAgentCall()`), applies pure order transitions (`reduceState()`), and hashes canonical JSON (`hashState()` with 64-bit FNV-1a).
+- **`src/worker.ts`**: Cloudflare Worker serving static assets (with `HEAD` support and `Cache-Control: no-cache`), `GET`/`HEAD /api/schema`, and `POST /api/validate-action` (returning `200`, `422`, or `400 PARITY_DRIFT_ERROR` in drift simulation mode) with strict `Content-Security-Policy` headers.
+- **`public/index.html`, `public/styles.css`, `public/app.js`**: Real-world Order `#HG-4821` card (*Coastal Waterproof Jacket £145* and *Merino Watch Beanie £38*) updating live between `Delivered`, `Return Approved`, `Exchange Queued`, and `Escalated #INC-402`, paired with dynamic self-service action tabs, an **AI Agent Driving This Page (WebMCP)** comparator with 3 one-click customer requests, a **Simulate Parity Drift (Break Sync)** / **Restore Single-Source Spec** toggle, and a collapsible **Under the hood** drawer with raw JSON Schema, FNV-1a hash proofs, and HTTP wire trace.
 
 ## Verification
 
