@@ -22,11 +22,11 @@
     <header class="topbar">
       <div class="topbar-inner">
         <nav class="breadcrumb" aria-label="Essay context">
-          <a href="https://aifoc.us/">aifoc.us</a>
+          <a href="https://aifoc.us/" target="_blank" rel="noopener noreferrer">aifoc.us</a>
           <span aria-hidden="true">/</span>
-          <a href="https://aifoc.us/elements/">elements</a>
+          <a href="https://aifoc.us/elements/" target="_blank" rel="noopener noreferrer">elements</a>
           <span aria-hidden="true">·</span>
-          <a href="https://aifoc.us/webmcp-is-the-new-web-intents/">webmcp-is-the-new-web-intents</a>
+          <a href="https://aifoc.us/webmcp-is-the-new-web-intents/" target="_blank" rel="noopener noreferrer">webmcp-is-the-new-web-intents</a>
         </nav>
         <nav class="spec-links" aria-label="Source and specifications">
           <a href="https://github.com/PaulKinlan/canonical-multimodal-ui" target="_blank" rel="noopener noreferrer">
@@ -51,35 +51,28 @@
         <p class="kicker">CANONICAL MULTIMODAL SCHEMA · LAB EXPERIMENT</p>
         <h1>One Action Schema, Two Native Interfaces</h1>
         <p class="lede">
-          Every mutation on this page is declared once in <code>ACTION_DEFINITIONS</code>
-          (<code>public/lib/canonical-schema.js</code>). From that single frozen object, the runtime projects
-          ARIA-accessible HTML <code>&lt;form&gt;</code> controls with declarative WebMCP attributes on the left and
-          imperative <code>registerTool()</code> JSON schemas on the right, both executing through the same pure
-          reducer and 64-bit FNV-1a state hash.
+          Building one HTML form for people and a separate JSON tool schema for automated assistants guarantees they will drift apart. Here, every action is declared once in <code>ACTION_DEFINITIONS</code> (<code>public/lib/canonical-schema.js</code>) and rendered live into both keyboard-accessible <a href="https://developer.mozilla.org/en-US/docs/Web/API/FormData" target="_blank" rel="noopener noreferrer">HTML forms</a> and <a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP</a> JSON tools backed by one shared state reducer.
         </p>
       </section>
 
-      <section class="why-callout" aria-label="Problem statement and falsifiable hypothesis">
+      <section class="why-callout" aria-label="Why this matters, what it opens up, and how the tests work">
         <div class="why-callout-grid">
           <div class="why-callout-item">
-            <span class="why-label">Problem &amp; Hypothesis</span>
+            <span class="why-label">Why this matters</span>
             <p>
-              Separate HTML forms and JSON tool schemas drift when enums, required fields, or length rules change.
-              Generating both from one <code>ACTION_DEFINITIONS</code> map removes that divergence.
+              When a dropdown value, required field, or length limit changes in a UI form but not in the separate JSON tool definition, automated tool calls silently break or accept invalid data.
             </p>
           </div>
           <div class="why-callout-item">
-            <span class="why-label">Confirm Signal</span>
+            <span class="why-label">What this opens up</span>
             <p>
-              Dispatching an identical action through the HTML form UI or the headless WebMCP console runs the same
-              shared reducer and produces byte-identical <code>fnv1a64</code> state hashes and validation errors.
+              Single-schema HTML + <a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP</a> widgets: one contract drives <a href="https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA" target="_blank" rel="noopener noreferrer">ARIA</a>-labeled forms, <a href="https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Invoker_commands" target="_blank" rel="noopener noreferrer">Invoker Commands</a>, Draft 2020-12 <a href="https://json-schema.org/understanding-json-schema/reference/conditionals" target="_blank" rel="noopener noreferrer"><code>if/then</code> JSON Schema</a>, and server validation with identical outcomes.
             </p>
           </div>
           <div class="why-callout-item">
-            <span class="why-label">Falsify Signal</span>
+            <span class="why-label">How the tests work</span>
             <p>
-              Multi-field cross-validation, conditional sub-fields, or visual layout constraints force UI-only
-              overrides that break single-schema generation and split validation behavior.
+              Click steps <strong>1–4</strong> below to run the exact same action as a human form submit and a WebMCP tool call, check that both <code>fnv1a64</code> state hashes match, test conditional <code>escalate_incident</code> rules, then flip <strong>Simulate Schema Drift</strong> to see how split schemas diverge.
             </p>
           </div>
         </div>
@@ -96,9 +89,9 @@
       <section class="try-strip" aria-label="Guided verification actions">
         <div class="try-header">
           <div>
-            <h2>Run Parity Verification</h2>
+            <h2>Things To Try (Step-by-Step Parity Tests)</h2>
             <p class="muted">
-              Execute steps 1 through 3 in order to test DOM-to-WebMCP state convergence and identical schema rejection.
+              Click steps 1 through 4 in order to verify that human form input and WebMCP JSON calls produce identical state hashes and identical errors—then toggle Schema Drift to break parity on purpose.
             </p>
           </div>
           <div class="try-meta">
@@ -170,7 +163,8 @@
           <div class="pane-header">
             <div>
               <p class="pane-kicker pane-kicker-human">MODALITY A · HUMAN UI</p>
-              <h2 id="human-pane-heading">Declarative HTML Forms &amp; Board</h2>
+              <h2 id="human-pane-heading">Generated HTML Forms &amp; Task Board</h2>
+              <p class="muted">Every input, label, and validation rule below is generated directly from <code>ACTION_DEFINITIONS</code>.</p>
             </div>
             <div class="pane-actions">
               <button
@@ -249,6 +243,7 @@
             <div>
               <p class="pane-kicker pane-kicker-webmcp">MODALITY B · MACHINE TOOL API</p>
               <h2 id="webmcp-pane-heading">Headless WebMCP Tool Console</h2>
+              <p class="muted">Calls the exact same five actions via JSON and compares its state hash against the HTML form track.</p>
             </div>
             <span class="status-pill" id="webmcp-runtime-pill">Checking WebMCP…</span>
           </div>
@@ -557,6 +552,24 @@ const outcome = executeAction(state, actionName, coerceFormData(actionName, form
           </figcaption>
         </figure>
       </section>
+
+      <details class="glossary-panel">
+        <summary>Key terms &amp; further reading</summary>
+        <dl class="glossary-list">
+          <dt><a href="https://webmachinelearning.github.io/webmcp/" target="_blank" rel="noopener noreferrer">WebMCP &#8599;</a></dt>
+          <dd>A web proposal allowing pages to expose structured tools via HTML attributes (<code>toolname</code>) or <code>navigator.modelContext.registerTool()</code>.</dd>
+          <dt><a href="https://json-schema.org/understanding-json-schema/reference/conditionals" target="_blank" rel="noopener noreferrer">JSON Schema (Draft 2020-12 &amp; if/then) &#8599;</a></dt>
+          <dd>A machine-readable format for specifying allowed types, enums, string lengths, and conditional rules (such as requiring a pager channel when severity is critical).</dd>
+          <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/FormData" target="_blank" rel="noopener noreferrer">FormData &amp; Constraint Validation &#8599;</a></dt>
+          <dd>Standard browser APIs for reading submitted form fields and running built-in <code>form.checkValidity()</code> checks before updating state.</dd>
+          <dt><a href="https://developer.mozilla.org/en-US/docs/Web/API/HTML_DOM_API/Invoker_commands" target="_blank" rel="noopener noreferrer">Invoker Commands (commandfor / command) &#8599;</a></dt>
+          <dd>Declarative HTML button attributes that open popovers or dialogs and dispatch custom commands without ad hoc click glue.</dd>
+          <dt><a href="https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA" target="_blank" rel="noopener noreferrer">ARIA Accessibility Tree &#8599;</a></dt>
+          <dd>Semantic roles, labels, and live-region attributes (<code>aria-describedby</code>, <code>aria-invalid</code>, <code>role="tablist"</code>) that keep generated controls keyboard- and screen-reader-friendly.</dd>
+          <dt><a href="https://en.wikipedia.org/wiki/Fowler%E2%80%93Noll%E2%80%93Vo_hash_function" target="_blank" rel="noopener noreferrer">FNV-1a 64-bit State Hash &#8599;</a></dt>
+          <dd>A fast, deterministic fingerprint computed over canonical JSON state so the workbench can prove the DOM track and WebMCP track reached the exact same state.</dd>
+        </dl>
+      </details>
     </main>
 
     <!-- Native modal dialog controlled by Invoker Commands -->
