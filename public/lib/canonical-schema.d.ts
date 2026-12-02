@@ -2,7 +2,8 @@ export type ActionName =
   | "add_item"
   | "update_priority"
   | "assign_owner"
-  | "archive_completed";
+  | "archive_completed"
+  | "escalate_incident";
 
 export type PriorityLevel = "low" | "medium" | "high" | "critical";
 export type TaskStatus = "open" | "in_progress" | "done";
@@ -10,14 +11,25 @@ export type TaskStatus = "open" | "in_progress" | "done";
 export interface FieldDefinition {
   readonly name: string;
   readonly label: string;
-  readonly type: "string" | "boolean";
+  readonly type: "string" | "boolean" | "integer";
   readonly required: boolean;
   readonly minLength?: number;
   readonly maxLength?: number;
+  readonly minimum?: number;
+  readonly maximum?: number;
   readonly pattern?: string;
   readonly enum?: readonly string[];
-  readonly default?: string | boolean;
+  readonly default?: string | boolean | number;
   readonly placeholder?: string;
+  readonly description: string;
+}
+
+export interface ConditionalRule {
+  readonly when: {
+    readonly field: string;
+    readonly equals: string | boolean | number;
+  };
+  readonly requireFields: readonly string[];
   readonly description: string;
 }
 
@@ -34,20 +46,23 @@ export interface ActionDefinition {
   readonly description: string;
   readonly toolautosubmit: boolean;
   readonly annotations: ToolAnnotations;
-  readonly exampleArgs: Readonly<Record<string, string | boolean>>;
+  readonly exampleArgs: Readonly<Record<string, string | boolean | number>>;
   readonly fields: readonly FieldDefinition[];
+  readonly conditionalRules?: readonly ConditionalRule[];
 }
 
 export type ActionDefinitionMap = Readonly<Record<string, ActionDefinition>>;
 
 export interface JsonSchemaProperty {
-  type: "string" | "boolean";
+  type: "string" | "boolean" | "integer";
   description: string;
   minLength?: number;
   maxLength?: number;
+  minimum?: number;
+  maximum?: number;
   pattern?: string;
   enum?: string[];
-  default?: string | boolean;
+  default?: string | boolean | number;
 }
 
 export interface JsonSchemaObject {
@@ -58,6 +73,9 @@ export interface JsonSchemaObject {
   additionalProperties: boolean;
   properties: Record<string, JsonSchemaProperty>;
   required: string[];
+  if?: Record<string, unknown>;
+  then?: Record<string, unknown>;
+  allOf?: Array<Record<string, unknown>>;
 }
 
 export interface WebMcpToolDefinition {
@@ -90,7 +108,7 @@ export interface BoardState {
   appliedCount: number;
   lastAction: {
     name: string;
-    args: Record<string, string | boolean>;
+    args: Record<string, string | boolean | number>;
   } | null;
 }
 
@@ -98,9 +116,12 @@ export type ValidationCode =
   | "UNKNOWN_ACTION"
   | "INVALID_ARGS"
   | "REQUIRED"
+  | "CONDITIONAL_REQUIRED"
   | "INVALID_TYPE"
   | "MIN_LENGTH"
   | "MAX_LENGTH"
+  | "MIN_VALUE"
+  | "MAX_VALUE"
   | "PATTERN"
   | "INVALID_ENUM"
   | "MUST_BE_TRUE";
@@ -114,7 +135,7 @@ export interface ValidationIssue {
 export interface ValidationResult {
   valid: boolean;
   action: string;
-  normalizedArgs: Record<string, string | boolean>;
+  normalizedArgs: Record<string, string | boolean | number>;
   errors: ValidationIssue[];
 }
 
@@ -129,6 +150,7 @@ export interface ExecutionOutcome {
 export const ACTION_DEFINITIONS: ActionDefinitionMap;
 export const ACTION_NAMES: readonly string[];
 
+export function anchorPattern(pattern: string): string;
 export function deriveJsonSchema(actionName?: string): Record<string, unknown>;
 export function deriveWebMcpTools(): WebMcpToolDefinition[];
 export function createInitialState(): BoardState;

@@ -92,6 +92,7 @@ function tryTokenizeHtmlTag(src, start) {
   // An ASCII identifier immediately followed by '<' in JS might just be `a<b`.
   if (start > 0 && /[A-Za-z0-9_$]/.test(src[start - 1])) return null;
 
+  /** @type {Array<{ type: string, value: string }>} */
   const out = [];
   out.push({ type: "tag", value: src.slice(start, i) });
 
@@ -154,6 +155,7 @@ function tryTokenizeHtmlTag(src, start) {
  * @param {string} src
  */
 function tokenizeJsAndMarkup(src) {
+  /** @type {Array<{ type: string, value: string }>} */
   const tokens = [];
   let i = 0;
 
@@ -285,6 +287,7 @@ const OK_JSON_STRINGS = new Set([
  * @param {string} src
  */
 function tokenizeJson(src) {
+  /** @type {Array<{ type: string, value: string }>} */
   const tokens = [];
   let i = 0;
 
@@ -429,6 +432,7 @@ function tokenizeWireLine(tokens, line) {
  * @param {string} src
  */
 function tokenizeWire(src) {
+  /** @type {Array<{ type: string, value: string }>} */
   const tokens = [];
   const lines = src.split("\n");
   for (let idx = 0; idx < lines.length; idx += 1) {

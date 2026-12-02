@@ -36,7 +36,7 @@ export const ACTION_DEFINITIONS = Object.freeze({
         maxLength: 120,
         default: "",
         placeholder: "e.g. Audit WebMCP form parity",
-        description: "Summary of the work item (minimum 3 characters).",
+        description: "Summary of the work item (minimum 3 non-whitespace characters).",
       }),
       Object.freeze({
         name: "priority",
@@ -56,7 +56,7 @@ export const ACTION_DEFINITIONS = Object.freeze({
         maxLength: 32,
         default: "unassigned",
         placeholder: "e.g. alex",
-        description: "Assignee handle (minimum 2 characters, e.g. alex, sam, unassigned).",
+        description: "Assignee handle (minimum 2 non-whitespace characters, e.g. alex, sam, unassigned).",
       }),
     ]),
   }),
@@ -149,7 +149,7 @@ export const ACTION_DEFINITIONS = Object.freeze({
         maxLength: 32,
         default: "priya",
         placeholder: "e.g. priya",
-        description: "New assignee handle (minimum 2 characters).",
+        description: "New assignee handle (minimum 2 non-whitespace characters).",
       }),
       Object.freeze({
         name: "note",
@@ -202,22 +202,124 @@ export const ACTION_DEFINITIONS = Object.freeze({
       }),
     ]),
   }),
+
+  escalate_incident: Object.freeze({
+    name: "escalate_incident",
+    label: "Escalate Incident (Falsification Probe)",
+    submitLabel: "Escalate Incident",
+    description:
+      "Conditional cross-field action: when severity is critical, pager_channel (#slug) and integer sla_minutes (5..60) become required, testing where HTML5 static constraints and JSON Schema if/then diverge.",
+    toolautosubmit: false,
+    annotations: Object.freeze({
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    }),
+    exampleArgs: Object.freeze({
+      id: "TASK-001",
+      severity: "critical",
+      pager_channel: "#sev1-oncall",
+      sla_minutes: 15,
+      summary: "Edge worker returning 502 on primary region",
+    }),
+    fields: Object.freeze([
+      Object.freeze({
+        name: "id",
+        label: "Task ID",
+        type: "string",
+        required: true,
+        minLength: 4,
+        maxLength: 16,
+        pattern: "^TASK-\\d{3,}$",
+        default: "TASK-001",
+        placeholder: "TASK-001",
+        description: "Target task identifier matching TASK-NNN (e.g. TASK-001).",
+      }),
+      Object.freeze({
+        name: "severity",
+        label: "Incident Severity",
+        type: "string",
+        required: true,
+        enum: Object.freeze(["medium", "high", "critical"]),
+        default: "critical",
+        description:
+          "Escalation severity. Selecting 'critical' conditionally requires pager_channel and sla_minutes (5..60).",
+      }),
+      Object.freeze({
+        name: "pager_channel",
+        label: "Pager Channel (Required if Critical)",
+        type: "string",
+        required: false,
+        minLength: 2,
+        maxLength: 32,
+        pattern: "^#[a-z0-9-]+$",
+        default: "",
+        placeholder: "#sev1-oncall",
+        description:
+          "On-call channel matching #lowercase-slug. Optional for medium/high; required when severity is critical.",
+      }),
+      Object.freeze({
+        name: "sla_minutes",
+        label: "SLA Minutes (5-60, Required if Critical)",
+        type: "integer",
+        required: false,
+        minimum: 5,
+        maximum: 60,
+        default: "",
+        placeholder: "15",
+        description:
+          "Integer response SLA between 5 and 60 minutes. Optional for medium/high; required when severity is critical.",
+      }),
+      Object.freeze({
+        name: "summary",
+        label: "Escalation Summary",
+        type: "string",
+        required: true,
+        minLength: 5,
+        maxLength: 140,
+        default: "Edge worker returning 502 on primary region",
+        placeholder: "Concise incident context",
+        description: "Incident summary recorded onto the task note (minimum 5 non-whitespace characters).",
+      }),
+    ]),
+    conditionalRules: Object.freeze([
+      Object.freeze({
+        when: Object.freeze({ field: "severity", equals: "critical" }),
+        requireFields: Object.freeze(["pager_channel", "sla_minutes"]),
+        description:
+          "When severity === 'critical', both pager_channel and sla_minutes (integer 5..60) are required.",
+      }),
+    ]),
+  }),
 });
 
 export const ACTION_NAMES = Object.freeze(Object.keys(ACTION_DEFINITIONS));
 
 /**
- * Build a JSON Schema object for an action's fields without duplicating schema rules.
- * @param {readonly import('./canonical-schema.d.ts').FieldDefinition[]} fields
+ * Anchor a regex pattern to match the entire input string, matching HTML5 `<input pattern>`
+ * implicit `^(?:...)$` anchoring semantics so DOM and JS validation never diverge.
+ * @param {string} pattern
+ * @returns {string}
+ */
+export function anchorPattern(pattern) {
+  const src = String(pattern ?? "");
+  if (src.length === 0) return "^$";
+  return `^(?:${src})$`;
+}
+
+/**
+ * Build a Draft 2020-12 JSON Schema object for an action's fields and conditional rules
+ * without duplicating schema definitions.
+ * @param {import('./canonical-schema.d.ts').ActionDefinition} action
  * @returns {import('./canonical-schema.d.ts').JsonSchemaObject}
  */
-function buildInputSchema(fields) {
+function buildInputSchema(action) {
   /** @type {Record<string, import('./canonical-schema.d.ts').JsonSchemaProperty>} */
   const properties = {};
   /** @type {string[]} */
   const required = [];
 
-  for (const field of fields) {
+  for (const field of action.fields) {
     /** @type {import('./canonical-schema.d.ts').JsonSchemaProperty} */
     const prop = {
       type: field.type,
@@ -229,6 +331,12 @@ function buildInputSchema(fields) {
     }
     if (typeof field.maxLength === "number") {
       prop.maxLength = field.maxLength;
+    }
+    if (typeof field.minimum === "number") {
+      prop.minimum = field.minimum;
+    }
+    if (typeof field.maximum === "number") {
+      prop.maximum = field.maximum;
     }
     if (typeof field.pattern === "string" && field.pattern.length > 0) {
       prop.pattern = field.pattern;
@@ -247,12 +355,42 @@ function buildInputSchema(fields) {
     }
   }
 
-  return {
+  /** @type {import('./canonical-schema.d.ts').JsonSchemaObject} */
+  const schema = {
     type: "object",
     additionalProperties: false,
     properties,
     required,
   };
+
+  if (Array.isArray(action.conditionalRules) && action.conditionalRules.length > 0) {
+    if (action.conditionalRules.length === 1) {
+      const rule = action.conditionalRules[0];
+      schema.if = {
+        properties: {
+          [rule.when.field]: { const: rule.when.equals },
+        },
+        required: [rule.when.field],
+      };
+      schema.then = {
+        required: [...rule.requireFields],
+      };
+    } else {
+      schema.allOf = action.conditionalRules.map((rule) => ({
+        if: {
+          properties: {
+            [rule.when.field]: { const: rule.when.equals },
+          },
+          required: [rule.when.field],
+        },
+        then: {
+          required: [...rule.requireFields],
+        },
+      }));
+    }
+  }
+
+  return schema;
 }
 
 /**
@@ -260,6 +398,7 @@ function buildInputSchema(fields) {
  * When `actionName` is passed, returns that action's standalone input schema.
  * When omitted, returns a unified Draft 2020-12 schema with `$defs` for all actions.
  * @param {string} [actionName]
+ * @returns {Record<string, unknown>}
  */
 export function deriveJsonSchema(actionName) {
   if (actionName !== undefined) {
@@ -271,7 +410,7 @@ export function deriveJsonSchema(actionName) {
       $schema: "https://json-schema.org/draft/2020-12/schema",
       title: `${action.name}_input`,
       description: action.description,
-      ...buildInputSchema(action.fields),
+      ...buildInputSchema(action),
     };
   }
 
@@ -282,7 +421,7 @@ export function deriveJsonSchema(actionName) {
 
   for (const name of ACTION_NAMES) {
     const action = ACTION_DEFINITIONS[name];
-    defs[name] = buildInputSchema(action.fields);
+    defs[name] = buildInputSchema(action);
     oneOf.push({
       type: "object",
       additionalProperties: false,
@@ -313,7 +452,7 @@ export function deriveWebMcpTools() {
     return {
       name: action.name,
       description: action.description,
-      inputSchema: buildInputSchema(action.fields),
+      inputSchema: buildInputSchema(action),
       annotations: { ...action.annotations },
     };
   });
@@ -383,6 +522,23 @@ export function coerceFormData(actionName, formData) {
       continue;
     }
 
+    if (field.type === "integer") {
+      if (raw === null || raw === undefined) {
+        continue;
+      }
+      const str = String(raw).trim();
+      if (str === "") {
+        continue;
+      }
+      if (/^-?\d+$/.test(str)) {
+        args[field.name] = Number.parseInt(str, 10);
+      } else {
+        // Keep raw value so validateActionArgs reports INVALID_TYPE cleanly
+        args[field.name] = str;
+      }
+      continue;
+    }
+
     if (raw === null || raw === undefined) {
       if (field.required) {
         args[field.name] = "";
@@ -391,8 +547,8 @@ export function coerceFormData(actionName, formData) {
     }
 
     const str = String(raw).trim();
-    if (!field.required && Array.isArray(field.enum) && str === "") {
-      // Optional enum left on placeholder "-- keep current --" behaves identically to omitted JSON key.
+    if (!field.required && str === "") {
+      // Optional blank input behaves identically to omitted JSON key.
       continue;
     }
     args[field.name] = str;
@@ -442,9 +598,11 @@ export function validateActionArgs(actionName, rawArgs) {
   const input = /** @type {Record<string, unknown>} */ (rawArgs);
   /** @type {import('./canonical-schema.d.ts').ValidationIssue[]} */
   const errors = [];
-  /** @type {Record<string, string | boolean>} */
+  /** @type {Record<string, string | boolean | number>} */
   const normalizedArgs = {};
   const knownFields = new Set(action.fields.map((f) => f.name));
+  /** @type {Map<string, import('./canonical-schema.d.ts').FieldDefinition>} */
+  const fieldByName = new Map(action.fields.map((f) => [f.name, f]));
 
   for (const key of Object.keys(input)) {
     if (!knownFields.has(key)) {
@@ -468,8 +626,8 @@ export function validateActionArgs(actionName, rawArgs) {
         });
       } else if (field.type === "boolean") {
         normalizedArgs[field.name] = Boolean(field.default ?? false);
-      } else if (!Array.isArray(field.enum)) {
-        normalizedArgs[field.name] = typeof field.default === "string" ? field.default : "";
+      } else if (field.type === "string" && !Array.isArray(field.enum) && typeof field.default === "string" && field.default.length > 0) {
+        normalizedArgs[field.name] = field.default;
       }
       continue;
     }
@@ -488,6 +646,38 @@ export function validateActionArgs(actionName, rawArgs) {
           field: field.name,
           code: "MUST_BE_TRUE",
           message: `${field.label} (${field.name}) must be true to proceed.`,
+        });
+        continue;
+      }
+      normalizedArgs[field.name] = raw;
+      continue;
+    }
+
+    if (field.type === "integer") {
+      if (raw === "" && !field.required) {
+        continue;
+      }
+      if (typeof raw !== "number" || !Number.isInteger(raw)) {
+        errors.push({
+          field: field.name,
+          code: "INVALID_TYPE",
+          message: `${field.label} (${field.name}) must be an integer.`,
+        });
+        continue;
+      }
+      if (typeof field.minimum === "number" && raw < field.minimum) {
+        errors.push({
+          field: field.name,
+          code: "MIN_VALUE",
+          message: `${field.label} (${field.name}) must be at least ${field.minimum}.`,
+        });
+        continue;
+      }
+      if (typeof field.maximum === "number" && raw > field.maximum) {
+        errors.push({
+          field: field.name,
+          code: "MAX_VALUE",
+          message: `${field.label} (${field.name}) must be at most ${field.maximum}.`,
         });
         continue;
       }
@@ -516,12 +706,10 @@ export function validateActionArgs(actionName, rawArgs) {
       continue;
     }
 
-    if (!field.required && Array.isArray(field.enum) && trimmed.length === 0) {
-      continue;
-    }
-
     if (!field.required && trimmed.length === 0) {
-      normalizedArgs[field.name] = typeof field.default === "string" ? field.default : "";
+      if (!Array.isArray(field.enum) && typeof field.default === "string" && field.default.length > 0) {
+        normalizedArgs[field.name] = field.default;
+      }
       continue;
     }
 
@@ -544,7 +732,7 @@ export function validateActionArgs(actionName, rawArgs) {
     }
 
     if (typeof field.pattern === "string" && field.pattern.length > 0 && trimmed.length > 0) {
-      const regex = new RegExp(field.pattern);
+      const regex = new RegExp(anchorPattern(field.pattern));
       if (!regex.test(trimmed)) {
         errors.push({
           field: field.name,
@@ -565,6 +753,28 @@ export function validateActionArgs(actionName, rawArgs) {
     }
 
     normalizedArgs[field.name] = trimmed;
+  }
+
+  // Evaluate declarative conditional rules (JSON Schema if/then)
+  if (Array.isArray(action.conditionalRules)) {
+    const fieldsWithErrors = new Set(errors.map((e) => e.field));
+    for (const rule of action.conditionalRules) {
+      if (normalizedArgs[rule.when.field] === rule.when.equals) {
+        for (const reqFieldName of rule.requireFields) {
+          if (fieldsWithErrors.has(reqFieldName)) continue;
+          const val = normalizedArgs[reqFieldName];
+          const missing = val === undefined || val === "";
+          if (missing) {
+            const meta = fieldByName.get(reqFieldName);
+            errors.push({
+              field: reqFieldName,
+              code: "CONDITIONAL_REQUIRED",
+              message: `${meta?.label ?? reqFieldName} (${reqFieldName}) is required when ${rule.when.field} is "${String(rule.when.equals)}".`,
+            });
+          }
+        }
+      }
+    }
   }
 
   return {
@@ -663,6 +873,19 @@ export function reduceState(state, actionName, rawArgs) {
       count: archivedIds.length,
       ids: archivedIds,
     });
+  } else if (actionName === "escalate_incident") {
+    const targetId = /** @type {string} */ (args.id);
+    const target = next.items.find((item) => item.id === targetId);
+    if (!target) {
+      const err = new Error(`Task "${targetId}" was not found in current state.`);
+      err.name = "DomainExecutionError";
+      throw err;
+    }
+    const severity = /** @type {import('./canonical-schema.d.ts').PriorityLevel} */ (args.severity);
+    target.priority = severity;
+    const pager = typeof args.pager_channel === "string" ? ` pager=${args.pager_channel}` : "";
+    const sla = typeof args.sla_minutes === "number" ? ` sla=${args.sla_minutes}m` : "";
+    target.note = `[ESCALATED ${severity}${pager}${sla}] ${String(args.summary)}`;
   }
 
   next.appliedCount += 1;
@@ -679,6 +902,7 @@ export function reduceState(state, actionName, rawArgs) {
  * @param {import('./canonical-schema.d.ts').BoardState} state
  * @param {string} actionName
  * @param {unknown} rawArgs
+ * @returns {import('./canonical-schema.d.ts').ExecutionOutcome}
  */
 export function executeAction(state, actionName, rawArgs) {
   const validation = validateActionArgs(actionName, rawArgs);

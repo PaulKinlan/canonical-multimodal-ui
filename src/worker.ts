@@ -34,14 +34,20 @@ function applySecurityHeaders(headers: Headers): Headers {
   return next;
 }
 
-function jsonResponse(payload: unknown, status = 200): Response {
+function jsonResponse(
+  payload: unknown,
+  status = 200,
+  extraHeaders?: Record<string, string>,
+  isHead = false,
+): Response {
   const headers = applySecurityHeaders(
     new Headers({
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
+      ...extraHeaders,
     }),
   );
-  return new Response(JSON.stringify(payload, null, 2), { status, headers });
+  return new Response(isHead ? null : JSON.stringify(payload, null, 2), { status, headers });
 }
 
 async function readBoundedJson(request: Request): Promise<unknown> {
@@ -98,7 +104,7 @@ export default {
     const url = new URL(request.url);
 
     try {
-      if (request.method === "GET" && url.pathname === "/api/schema") {
+      if ((request.method === "GET" || request.method === "HEAD") && url.pathname === "/api/schema") {
         const initialState = createInitialState();
         console.log(
           JSON.stringify({
@@ -108,15 +114,20 @@ export default {
             actionCount: ACTION_NAMES.length,
           }),
         );
-        return jsonResponse({
-          schemaVersion: "2026-12-01",
-          source: "public/lib/canonical-schema.js",
-          actions: ACTION_DEFINITIONS,
-          actionNames: ACTION_NAMES,
-          jsonSchema: deriveJsonSchema(),
-          webMcpTools: deriveWebMcpTools(),
-          initialStateHash: hashState(initialState),
-        });
+        return jsonResponse(
+          {
+            schemaVersion: "2026-12-02",
+            source: "public/lib/canonical-schema.js",
+            actions: ACTION_DEFINITIONS,
+            actionNames: ACTION_NAMES,
+            jsonSchema: deriveJsonSchema(),
+            webMcpTools: deriveWebMcpTools(),
+            initialStateHash: hashState(initialState),
+          },
+          200,
+          undefined,
+          request.method === "HEAD",
+        );
       }
 
       if (request.method === "POST" && url.pathname === "/api/validate-action") {
@@ -211,19 +222,30 @@ export default {
       }
 
       if (url.pathname.startsWith("/api/")) {
+        const isKnownRoute =
+          url.pathname === "/api/schema" || url.pathname === "/api/validate-action";
+        const status = isKnownRoute ? 405 : 404;
+        const extraHeaders =
+          url.pathname === "/api/schema"
+            ? { Allow: "GET, HEAD" }
+            : url.pathname === "/api/validate-action"
+              ? { Allow: "POST" }
+              : undefined;
         return jsonResponse(
           {
             ok: false,
             error: `Unsupported route ${request.method} ${url.pathname}.`,
           },
-          request.method === "GET" || request.method === "POST" ? 404 : 405,
+          status,
+          extraHeaders,
+          request.method === "HEAD",
         );
       }
 
       const assetResponse = await env.ASSETS.fetch(request);
       const headers = applySecurityHeaders(assetResponse.headers);
       headers.set("Cache-Control", "no-cache");
-      return new Response(assetResponse.body, {
+      return new Response(request.method === "HEAD" ? null : assetResponse.body, {
         status: assetResponse.status,
         statusText: assetResponse.statusText,
         headers,

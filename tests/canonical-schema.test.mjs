@@ -1,9 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   ACTION_DEFINITIONS,
   ACTION_NAMES,
+  anchorPattern,
   canonicalJson,
   coerceFormData,
   createInitialState,
@@ -16,13 +20,17 @@ import {
 } from "../public/lib/canonical-schema.js";
 import worker from "../src/worker.ts";
 
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "..");
+
 describe("ACTION_DEFINITIONS single-source schema", () => {
-  it("defines the four required actions with rich field metadata", () => {
+  it("defines all five actions including conditional escalate_incident with rich field metadata", () => {
     assert.deepEqual(ACTION_NAMES, [
       "add_item",
       "update_priority",
       "assign_owner",
       "archive_completed",
+      "escalate_incident",
     ]);
 
     for (const name of ACTION_NAMES) {
@@ -34,18 +42,20 @@ describe("ACTION_DEFINITIONS single-source schema", () => {
       for (const field of def.fields) {
         assert.ok(field.name);
         assert.ok(field.label);
-        assert.ok(field.type === "string" || field.type === "boolean");
+        assert.ok(
+          field.type === "string" || field.type === "boolean" || field.type === "integer",
+        );
         assert.equal(typeof field.required, "boolean");
         assert.ok(field.description.length > 0);
       }
     }
   });
 
-  it("deriveWebMcpTools() emits valid JSON Schema objects for all 4 actions", () => {
+  it("deriveWebMcpTools() emits valid JSON Schema objects including if/then for all 5 actions", () => {
     const tools = deriveWebMcpTools();
     const rootSchema = deriveJsonSchema();
 
-    assert.equal(tools.length, 4);
+    assert.equal(tools.length, 5);
     assert.equal(rootSchema.$schema, "https://json-schema.org/draft/2020-12/schema");
     assert.ok(rootSchema.$defs && typeof rootSchema.$defs === "object");
 
@@ -74,6 +84,12 @@ describe("ACTION_DEFINITIONS single-source schema", () => {
         if (typeof field.minLength === "number" && field.minLength > 0) {
           assert.equal(prop.minLength, field.minLength);
         }
+        if (typeof field.minimum === "number") {
+          assert.equal(prop.minimum, field.minimum);
+        }
+        if (typeof field.maximum === "number") {
+          assert.equal(prop.maximum, field.maximum);
+        }
       }
 
       // Single-source check: $defs[tool.name] matches tool.inputSchema structurally
@@ -82,6 +98,15 @@ describe("ACTION_DEFINITIONS single-source schema", () => {
       assert.equal(standalone.$schema, "https://json-schema.org/draft/2020-12/schema");
       assert.deepEqual(standalone.properties, tool.inputSchema.properties);
     }
+
+    const escalateSchema = deriveJsonSchema("escalate_incident");
+    assert.deepEqual(escalateSchema.if, {
+      properties: { severity: { const: "critical" } },
+      required: ["severity"],
+    });
+    assert.deepEqual(escalateSchema.then, {
+      required: ["pager_channel", "sla_minutes"],
+    });
   });
 });
 
@@ -252,6 +277,138 @@ describe("Symmetric validation and error parity", () => {
     assert.equal(missingTaskOutcome.ok, false);
     assert.match(missingTaskOutcome.error ?? "", /TASK-999/);
   });
+
+  it("enforces escalate_incident conditional if/then rules and integer 5..60 SLA parity", () => {
+    // Critical without pager_channel or sla_minutes must fail identically on DOM FormData & JSON
+    const critMissingFd = new FormData();
+    critMissingFd.append("id", "TASK-001");
+    critMissingFd.append("severity", "critical");
+    critMissingFd.append("pager_channel", "");
+    critMissingFd.append("sla_minutes", "");
+    critMissingFd.append("summary", "Primary edge returning 502");
+
+    const domCritMissing = validateActionArgs(
+      "escalate_incident",
+      coerceFormData("escalate_incident", critMissingFd),
+    );
+    const jsonCritMissing = validateActionArgs("escalate_incident", {
+      id: "TASK-001",
+      severity: "critical",
+      summary: "Primary edge returning 502",
+    });
+    assert.equal(domCritMissing.valid, false);
+    assert.equal(jsonCritMissing.valid, false);
+    assert.deepEqual(domCritMissing.errors, jsonCritMissing.errors);
+    assert.deepEqual(
+      jsonCritMissing.errors.map((e) => `${e.field}:${e.code}`),
+      ["pager_channel:CONDITIONAL_REQUIRED", "sla_minutes:CONDITIONAL_REQUIRED"],
+    );
+
+    // Out-of-range and non-integer sla_minutes rejected
+    const badRange = validateActionArgs("escalate_incident", {
+      id: "TASK-001",
+      severity: "critical",
+      pager_channel: "#sev1-oncall",
+      sla_minutes: 3,
+      summary: "SLA too short",
+    });
+    assert.equal(badRange.valid, false);
+    assert.equal(badRange.errors[0].code, "MIN_VALUE");
+
+    const badFloat = validateActionArgs("escalate_incident", {
+      id: "TASK-001",
+      severity: "critical",
+      pager_channel: "#sev1-oncall",
+      sla_minutes: 15.5,
+      summary: "Non-integer SLA",
+    });
+    assert.equal(badFloat.valid, false);
+    assert.equal(badFloat.errors[0].code, "INVALID_TYPE");
+
+    // Non-critical allows omitting pager_channel and sla_minutes cleanly
+    const highValid = executeAction(createInitialState(), "escalate_incident", {
+      id: "TASK-001",
+      severity: "high",
+      summary: "Elevated latency observed",
+    });
+    assert.equal(highValid.ok, true);
+
+    // Full critical escalation produces byte-identical hash across FormData and JSON
+    const critValidFd = new FormData();
+    critValidFd.append("id", "TASK-001");
+    critValidFd.append("severity", "critical");
+    critValidFd.append("pager_channel", "#sev1-oncall");
+    critValidFd.append("sla_minutes", "15");
+    critValidFd.append("summary", "Edge worker returning 502");
+
+    const domRes = executeAction(
+      createInitialState(),
+      "escalate_incident",
+      coerceFormData("escalate_incident", critValidFd),
+    );
+    const jsonRes = executeAction(createInitialState(), "escalate_incident", {
+      id: "TASK-001",
+      severity: "critical",
+      pager_channel: "#sev1-oncall",
+      sla_minutes: 15,
+      summary: "Edge worker returning 502",
+    });
+    assert.equal(domRes.ok, true);
+    assert.equal(jsonRes.ok, true);
+    assert.equal(domRes.hash, jsonRes.hash);
+  });
+
+  it("rejects whitespace-only strings symmetrically across FormData and JSON", () => {
+    const wsFd = new FormData();
+    wsFd.append("title", "   ");
+    wsFd.append("priority", "high");
+    wsFd.append("owner", "  ");
+
+    const domWs = validateActionArgs("add_item", coerceFormData("add_item", wsFd));
+    const jsonWs = validateActionArgs("add_item", {
+      title: "   ",
+      priority: "high",
+      owner: "  ",
+    });
+    assert.equal(domWs.valid, false);
+    assert.equal(jsonWs.valid, false);
+    assert.deepEqual(domWs.errors, jsonWs.errors);
+    assert.deepEqual(
+      jsonWs.errors.map((e) => `${e.field}:${e.code}`),
+      ["title:REQUIRED", "owner:REQUIRED"],
+    );
+  });
+
+  it("anchors regex patterns consistently with HTML5 full-string matching", () => {
+    const anchored = new RegExp(anchorPattern("TASK-\\d{3}"));
+    assert.equal(anchored.test("TASK-001"), true);
+    assert.equal(anchored.test("prefix-TASK-001-suffix"), false);
+
+    const badChannel = validateActionArgs("escalate_incident", {
+      id: "TASK-001",
+      severity: "critical",
+      pager_channel: "noise #sev1-oncall noise",
+      sla_minutes: 15,
+      summary: "Channel contains extra tokens",
+    });
+    assert.equal(badChannel.valid, false);
+    assert.equal(badChannel.errors[0].field, "pager_channel");
+    assert.equal(badChannel.errors[0].code, "PATTERN");
+  });
+
+  it("detects schema drift when UI-only enum 'urgent' diverges from canonical schema", () => {
+    const driftedArgs = {
+      title: "Drifted UI urgent escalation",
+      priority: "urgent",
+      owner: "alex",
+    };
+    const canonicalCheck = validateActionArgs("add_item", driftedArgs);
+    assert.equal(canonicalCheck.valid, false);
+    assert.deepEqual(
+      canonicalCheck.errors.map((e) => `${e.field}:${e.code}`),
+      ["priority:INVALID_ENUM"],
+    );
+  });
 });
 
 describe("Cloudflare Edge Worker endpoints", () => {
@@ -289,15 +446,31 @@ describe("Cloudflare Edge Worker endpoints", () => {
     }
   });
 
-  it("serves GET /api/schema with actions, jsonSchema, webMcpTools, and Cache-Control: no-store", async () => {
+  it("serves GET and HEAD /api/schema with actions, jsonSchema, webMcpTools, and Cache-Control: no-store", async () => {
     const res = await worker.fetch(new Request("https://example.workers.dev/api/schema"), mockEnv);
     assert.equal(res.status, 200);
     assert.equal(res.headers.get("Cache-Control"), "no-store");
     assert.equal(res.headers.get("X-Frame-Options"), null);
     const body = await res.json();
     assert.ok(body.actions.add_item);
+    assert.ok(body.actions.escalate_incident);
     assert.ok(body.jsonSchema.$defs.archive_completed);
-    assert.equal(body.webMcpTools.length, 4);
+    assert.ok(body.jsonSchema.$defs.escalate_incident.if);
+    assert.equal(body.webMcpTools.length, 5);
+
+    const headSchemaRes = await worker.fetch(
+      new Request("https://example.workers.dev/api/schema", { method: "HEAD" }),
+      mockEnv,
+    );
+    assert.equal(headSchemaRes.status, 200);
+    assert.equal(await headSchemaRes.text(), "");
+
+    const headRootRes = await worker.fetch(
+      new Request("https://example.workers.dev/", { method: "HEAD" }),
+      mockEnv,
+    );
+    assert.equal(headRootRes.status, 200);
+    assert.equal(await headRootRes.text(), "");
   });
 
   it("handles malformed JSON (400), oversized payloads (413), and unsupported API methods (405)", async () => {
@@ -326,6 +499,29 @@ describe("Cloudflare Edge Worker endpoints", () => {
       mockEnv,
     );
     assert.equal(unsupported.status, 405);
+    assert.equal(unsupported.headers.get("Allow"), "GET, HEAD");
+  });
+
+  it("keeps public/index.html free of static SVG text, hardcoded schema copies, and unsafe target=_blank links", () => {
+    const html = fs.readFileSync(path.join(root, "public/index.html"), "utf8");
+    assert.equal(/<svg[\s\S]*?<text[\s>]/i.test(html), false, "No static <svg><text> diagrams allowed");
+    assert.ok(
+      html.includes('id="blueprint-schema-source"'),
+      "Expected dynamic #blueprint-schema-source element in index.html",
+    );
+    assert.equal(
+      html.includes("Complete ACTION_DEFINITIONS Entries (verbatim"),
+      false,
+      "Hardcoded 100-line ACTION_DEFINITIONS copy must be removed from index.html",
+    );
+
+    const blankLinks = html.match(/<a\b[^>]*target="_blank"[^>]*>/gi) || [];
+    for (const tag of blankLinks) {
+      assert.ok(
+        /\brel="noopener noreferrer"/i.test(tag),
+        `External link missing rel="noopener noreferrer": ${tag}`,
+      );
+    }
   });
 
   it("validates POST /api/validate-action symmetrically with 200 and 422", async () => {
